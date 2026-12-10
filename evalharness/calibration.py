@@ -16,7 +16,7 @@ Persisted to a Calibration.json (or in-memory Calibration object) — downstream
 metrics read epsilon from here, they never hardcode it.
 """
 from __future__ import annotations
-
+import math
 import json
 import statistics
 from pathlib import Path
@@ -55,39 +55,75 @@ def calibrate(
     reference_answers: Iterable[Answer],
     k_runs: int = 5,
 ) -> Calibration:
-    """Run the evaluator k_runs times on each reference answer without any
-    perturbation and compute the per-criterion sigma across identical-input runs.
-
-    We aggregate WITHIN each answer first (compute sigma across the K runs for
-    that answer), then average across answers. This means a single high-variance
-    answer doesn't dominate the noise floor — a robust across-answer signal.
-    """
+    """Measure evaluator noise using repeated evaluations of identical answers."""
+    if isinstance(k_runs, bool) or not isinstance(k_runs, int) or k_runs < 2:
+    raise ValueError("k_runs must be an integer greater than or equal to 2.")
+        
     reference_list = list(reference_answers)
     if not reference_list:
         raise ValueError("Need at least one reference answer to calibrate.")
+
+    expected_criteria = set(ALL_CRITERIA)
 
     per_answer_sigmas: dict[CriterionKey, list[float]] = {c: [] for c in ALL_CRITERIA}
 
     for answer in reference_list:
         per_criterion_runs: dict[CriterionKey, list[float]] = {c: [] for c in ALL_CRITERIA}
-        for _ in range(k_runs):
+        for run_number in range(k_runs):
             result = evaluator.evaluate(answer)
+
+            observed_criteria = set()
+
             for cs in result.scores:
-                per_criterion_runs[cs.criterion].append(cs.score)
+                criterion = cs.criterion
 
-        for c in ALL_CRITERIA:
-            runs = per_criterion_runs[c]
-            if len(runs) >= 2:
-                per_answer_sigmas[c].append(statistics.stdev(runs))
-            else:
-                per_answer_sigmas[c].append(0.0)
+                if criterion not in expected_criteria:
+                    raise ValueError(
+                        f"Unexpected criterion '{criterion}' "
+                        f"in run {run_number + 1}."
+                    )
 
+                if criterion in observed_criteria:
+                    raise ValueError(
+                        f"Duplicate criterion '{criterion}' "
+                        f"in run {run_number + 1}."
+                    )
+
+                if not math.isfinite(cs.score):
+                    raise ValueError(
+                        f"Non-finite score for '{criterion}' "
+                        f"in run {run_number + 1}."
+                    )
+
+                observed_criteria.add(criterion)
+                per_criterion_runs[criterion].append(cs.score)
+
+            missing = expected_criteria - observed_criteria
+
+            if missing:
+                raise ValueError(
+                    f"Missing criteria in run {run_number + 1}: {missing}"
+                )
+
+        # Calculate standard deviation separately for each answer.
+        for criterion in ALL_CRITERIA:
+            runs = per_criterion_runs[criterion]
+            per_answer_sigmas[criterion].append(statistics.stdev(runs))
+
+    # Average the per-answer standard deviations.
     sigma_per_criterion = {
-        c: (statistics.mean(per_answer_sigmas[c]) if per_answer_sigmas[c] else 0.0)
+        c: statistics.mean(per_answer_sigmas[c])
         for c in ALL_CRITERIA
     }
-    epsilon_per_criterion = {c: 3.0 * sigma_per_criterion[c] for c in ALL_CRITERIA}
 
+    # Three-sigma tolerance.
+    epsilon_per_criterion = {
+        c: 3.0 * sigma_per_criterion[c]
+        for c in ALL_CRITERIA
+    }
+
+
+    
     return Calibration(
         evaluator_name=evaluator.name,
         n_reference_answers=len(reference_list),
