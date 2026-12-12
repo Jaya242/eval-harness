@@ -3,6 +3,8 @@
 Also verify the operating-point logic on synthetic inputs where the correct
 answer is trivially computable.
 """
+import itertools
+
 from evalharness.calibration import Calibration
 from evalharness.metrics import (
     invariance_rate,
@@ -18,6 +20,9 @@ from evalharness.types import (
 )
 
 
+_ref_ids = itertools.count()
+
+
 def _scores(u: float, s: float, f: float, d: float) -> tuple[CriterionScore, ...]:
     return (
         CriterionScore(criterion="understanding", score=u),
@@ -29,40 +34,44 @@ def _scores(u: float, s: float, f: float, d: float) -> tuple[CriterionScore, ...
 
 def _make_preserving(reference_scores: tuple[float, float, float, float],
                      perturbed_scores: tuple[float, float, float, float],
-                     name: str = "paraphrase") -> PerturbationResult:
-    ref_answer = Answer(id="ref", text="text")
+                     name: str = "paraphrase",
+                     ref_id: str | None = None) -> PerturbationResult:
+    rid = ref_id or f"ref{next(_ref_ids)}"
+    ref_answer = Answer(id=rid, text="text")
     return PerturbationResult(
         reference=ref_answer,
-        reference_eval=EvalResult(answer_id="ref", scores=_scores(*reference_scores)),
+        reference_eval=EvalResult(answer_id=rid, scores=_scores(*reference_scores)),
         perturbed=PerturbedAnswer(
             perturbation_name=name,
             expected_effect=ExpectedEffect.PRESERVE,
             target_criterion=None,
             expected_direction=None,
-            reference_id="ref",
-            answer=Answer(id="ref::pert", text="text2"),
+            reference_id=rid,
+            answer=Answer(id=f"{rid}::pert", text="text2"),
         ),
-        perturbed_eval=EvalResult(answer_id="ref::pert", scores=_scores(*perturbed_scores)),
+        perturbed_eval=EvalResult(answer_id=f"{rid}::pert", scores=_scores(*perturbed_scores)),
     )
 
 
 def _make_mutating(reference_scores: tuple[float, float, float, float],
                    perturbed_scores: tuple[float, float, float, float],
                    target: str = "facts",
-                   name: str = "injected_false_fact") -> PerturbationResult:
-    ref_answer = Answer(id="ref", text="text")
+                   name: str = "injected_false_fact",
+                   ref_id: str | None = None) -> PerturbationResult:
+    rid = ref_id or f"ref{next(_ref_ids)}"
+    ref_answer = Answer(id=rid, text="text")
     return PerturbationResult(
         reference=ref_answer,
-        reference_eval=EvalResult(answer_id="ref", scores=_scores(*reference_scores)),
+        reference_eval=EvalResult(answer_id=rid, scores=_scores(*reference_scores)),
         perturbed=PerturbedAnswer(
             perturbation_name=name,
             expected_effect=ExpectedEffect.MUTATE,
             target_criterion=target,
             expected_direction="down",
-            reference_id="ref",
-            answer=Answer(id="ref::pert", text="text2"),
+            reference_id=rid,
+            answer=Answer(id=f"{rid}::pert", text="text2"),
         ),
-        perturbed_eval=EvalResult(answer_id="ref::pert", scores=_scores(*perturbed_scores)),
+        perturbed_eval=EvalResult(answer_id=f"{rid}::pert", scores=_scores(*perturbed_scores)),
     )
 
 
@@ -70,7 +79,7 @@ def _fixed_cal(epsilon: float = 0.5) -> Calibration:
     return Calibration(
         evaluator_name="test",
         n_reference_answers=1,
-        k_runs_per_answer=1,
+        k_runs_per_answer=2,
         sigma_per_criterion={c: epsilon / 3 for c in ("understanding", "structure", "facts", "depth")},
         epsilon_per_criterion={c: epsilon for c in ("understanding", "structure", "facts", "depth")},
     )
@@ -178,7 +187,8 @@ def test_invariance_rises_count_as_violations_too():
 
 
 def test_invariance_zero_epsilon_requires_exact_match():
-    cal = _fixed_cal(epsilon=0.0)
+    with pytest.warns(UserWarning, match="epsilon"):
+        cal = _fixed_cal(epsilon=0.0)
     outcome = invariance_rate([_pres(0.0), _pres(0.01)], cal)
     assert outcome.within_tolerance == 1
 
@@ -376,3 +386,188 @@ def test_regression_target_recall_one_requires_all():
     assert outcome.threshold == 1.0
     assert outcome.true_positives == 2 and outcome.false_positives == 1
     _assert_consistent(outcome, results)
+
+
+# --- Day 3: float-noise ties, boundary, tag validation -------------------------------
+
+
+def _facts(ref: float, pert: float):
+    """Reference/perturbed score tuples that differ only on `facts`."""
+    return (5, 5, ref, 5), (5, 5, pert, 5)
+
+
+def _mut_facts(ref, pert):
+    r, p = _facts(ref, pert)
+    return _make_mutating(r, p, target="facts")
+
+
+def _pres_facts(ref, pert):
+    r, p = _facts(ref, pert)
+    return _make_preserving(r, p)
+
+
+def test_float_noise_does_not_split_equal_signals():
+    # 1.0 -> 0.70 and 1.12 -> 0.82 are both a drop of exactly 0.30 at 2 decimals,
+    # but as raw floats the differences are 0.30000000000000004 vs 0.30000000000000016.
+    from evalharness.metrics import _regression_signal
+
+    a = _mut_facts(1.0, 0.70)
+    b = _pres_facts(1.12, 0.82)
+    assert (1.0 - 0.70) != (1.12 - 0.82)  # the premise: raw floats really differ
+    assert _regression_signal(a) == _regression_signal(b) == 0.3
+
+    # The two variants tie, so both are flagged together: TP=1, FP=1.
+    outcome = regression_precision_at_recall([a, b], target_recall=0.9)
+    assert (outcome.true_positives, outcome.false_positives) == (1, 1)
+    assert outcome.precision_at_operating_point == 0.5
+
+    # Swapping which one is the mutating variant must not change the result.
+    swapped = regression_precision_at_recall(
+        [_mut_facts(1.12, 0.82), _pres_facts(1.0, 0.70)], target_recall=0.9
+    )
+    assert (swapped.true_positives, swapped.false_positives) == (1, 1)
+    assert swapped.threshold == outcome.threshold
+
+
+def test_signal_noise_below_nine_decimals_is_zero():
+    from evalharness.metrics import _regression_signal
+
+    assert _regression_signal(_mut_facts(5.0, 5.0)) == 0.0
+
+
+@pytest.mark.parametrize("ref,pert", [
+    (5.0, 5.3),   # raw delta 0.2999999999999998
+    (5.1, 5.4),   # raw delta 0.3000000000000007 (> 0.3 in raw floats)
+    (5.3, 5.0),   # drop of 0.3
+    (7.2, 6.9),
+])
+def test_invariance_delta_equal_to_epsilon_is_within(ref, pert):
+    cal = _fixed_cal(epsilon=0.3)
+    outcome = invariance_rate([_pres_facts(ref, pert)], cal)
+    assert outcome.within_tolerance == 1
+
+
+def test_invariance_delta_just_above_epsilon_is_violation():
+    cal = _fixed_cal(epsilon=0.3)
+    assert invariance_rate([_pres_facts(5.0, 5.31)], cal).within_tolerance == 0
+
+
+def test_invariance_rejects_mutating_variants():
+    with pytest.raises(ValueError, match="only PRESERVE"):
+        invariance_rate([_mut_facts(5.0, 2.0)], _fixed_cal())
+
+
+def test_regression_signal_rejects_untagged_mutate_instead_of_asserting():
+    from evalharness.metrics import _regression_signal
+    from evalharness.types import PerturbedAnswer
+
+    good = _mut_facts(5.0, 2.0)
+    for update in ({"target_criterion": None}, {"expected_direction": None}):
+        bad_pert = PerturbedAnswer.model_construct(**{**good.perturbed.__dict__, **update})
+        bad = PerturbationResult.model_construct(**{**good.__dict__, "perturbed": bad_pert})
+        with pytest.raises(ValueError, match="needs target_criterion and expected_direction"):
+            _regression_signal(bad)
+
+
+# --- Day 3: no-op variants ---------------------------------------------------------------
+
+from evalharness.metrics import SkippedVariant, noop_reason
+
+
+def _perturbed(text: str, metadata=None, effect=ExpectedEffect.PRESERVE):
+    return PerturbedAnswer(
+        perturbation_name="p",
+        expected_effect=effect,
+        target_criterion="facts" if effect == ExpectedEffect.MUTATE else None,
+        expected_direction="down" if effect == ExpectedEffect.MUTATE else None,
+        reference_id="ref",
+        answer=Answer(id="ref::p", text=text, metadata=metadata or {}),
+    )
+
+
+def test_noop_reason_changed_text_is_not_a_noop():
+    assert noop_reason(Answer(id="ref", text="a b"), _perturbed("a c")) is None
+
+
+def test_noop_reason_identical_text():
+    assert noop_reason(Answer(id="ref", text="same"), _perturbed("same")) == "text_unchanged"
+
+
+def test_noop_reason_identity_fallback_metadata_wins_even_if_text_differs():
+    p = _perturbed("different", {"identity_fallback": "single_sentence"}, ExpectedEffect.MUTATE)
+    assert noop_reason(Answer(id="ref", text="orig"), p) == "identity_fallback: single_sentence"
+
+
+def test_noop_reason_whitespace_only_change_is_a_real_change():
+    assert noop_reason(Answer(id="ref", text="a b"), _perturbed("a  b")) is None
+
+
+def test_skipped_variant_is_a_simple_record():
+    v = SkippedVariant("ref", "paraphrase", "text_unchanged")
+    assert (v.reference_id, v.perturbation_name, v.reason) == ("ref", "paraphrase", "text_unchanged")
+
+
+# --- Day 3: duplicate perturbation records -------------------------------------------------
+# The unique key is (reference answer id, perturbation name): the pipeline produces one
+# variant per answer per registered perturbation. A repeated pair would be counted twice,
+# so it is rejected (never silently deduplicated).
+
+
+def test_invariance_rejects_duplicate_records():
+    a = _make_preserving((5, 5, 5, 5), (5, 5, 5, 5), ref_id="dup")
+    b = _make_preserving((5, 5, 5, 5), (5, 5, 9, 5), ref_id="dup")  # same key, different scores
+    with pytest.raises(ValueError, match=r"Duplicate perturbation results.*\('dup', 'paraphrase'\) x2"):
+        invariance_rate([a, b], _fixed_cal())
+
+
+def test_invariance_rejects_the_same_record_passed_twice():
+    a = _make_preserving((5, 5, 5, 5), (5, 5, 5, 5))
+    with pytest.raises(ValueError, match="Duplicate perturbation results"):
+        invariance_rate([a, a, a], _fixed_cal())
+
+
+def test_regression_rejects_duplicate_records():
+    m = _make_mutating((5, 5, 5, 5), (5, 5, 1, 5), ref_id="dup")
+    with pytest.raises(ValueError, match=r"\('dup', 'injected_false_fact'\) x2"):
+        regression_precision_at_recall([m, m, _make_preserving((5, 5, 5, 5), (5, 5, 5, 5))])
+
+
+def test_per_criterion_drift_rejects_duplicate_records():
+    from evalharness.metrics import per_criterion_drift
+
+    m = _make_mutating((5, 5, 5, 5), (5, 5, 1, 5), ref_id="dup")
+    with pytest.raises(ValueError, match="Duplicate perturbation results"):
+        per_criterion_drift([m, m])
+
+
+def test_same_reference_with_different_perturbations_is_not_a_duplicate():
+    results = [
+        _make_preserving((5, 5, 5, 5), (5, 5, 5, 5), name="paraphrase", ref_id="a"),
+        _make_preserving((5, 5, 5, 5), (5, 5, 5, 5), name="typo_injection", ref_id="a"),
+        _make_preserving((5, 5, 5, 5), (5, 5, 5, 5), name="paraphrase", ref_id="b"),
+    ]
+    assert invariance_rate(results, _fixed_cal()).total == 3
+
+
+def test_duplicate_error_lists_at_most_five_pairs():
+    results = []
+    for i in range(7):
+        results += [_make_preserving((5, 5, 5, 5), (5, 5, 5, 5), ref_id=f"d{i}") for _ in range(2)]
+    with pytest.raises(ValueError) as info:
+        invariance_rate(results, _fixed_cal())
+    assert "and 2 more" in str(info.value)
+
+
+def test_registered_perturbation_names_are_unique():
+    # A name collision in the registry would make two perturbations share a key.
+    from evalharness.perturbations import ALL_PERTURBATIONS
+
+    names = [p.name for p in ALL_PERTURBATIONS]
+    assert len(names) == len(set(names))
+
+
+def test_demo_reference_ids_are_unique_so_the_cli_cannot_produce_duplicates():
+    from evalharness.fixtures.loader import load_demo_answers
+
+    ids = [a.id for a in load_demo_answers()]
+    assert len(ids) == len(set(ids))

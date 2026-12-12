@@ -8,29 +8,51 @@ Both support --demo to skip API keys entirely.
 """
 from __future__ import annotations
 
-import json
+import functools
 from pathlib import Path
 from typing import Optional
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
-from evalharness.calibration import Calibration, calibrate as _calibrate
+from evalharness.calibration import Calibration, calibrate as _calibrate, evaluate_checked
 from evalharness.evaluators import get_evaluator
 from evalharness.fixtures.loader import load_demo_answers, load_answers_from_dir
 from evalharness.metrics import (
     TARGET_RECALL,
+    SkippedVariant,
     invariance_rate,
+    noop_reason,
     regression_precision_at_recall,
 )
 from evalharness.perturbations import ALL_PERTURBATIONS
-from evalharness.report import emit_markdown
+from evalharness.report import emit_markdown, format_percent
 from evalharness.types import PerturbationResult
 
 
 app = typer.Typer(add_completion=False, help="EvalHarness — measure AI answer-evaluator reliability.")
 console = Console()
+err_console = Console(stderr=True)
+
+
+def _handle_errors(fn):
+    """Turn expected failures (bad input, bad files, evaluator errors) into a one-line
+    message and exit code 1 instead of a traceback."""
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        try:
+            return fn(*args, **kwargs)
+        except typer.Exit:  # subclass of RuntimeError: must pass through untouched
+            raise
+        except (ValueError, KeyError, OSError, RuntimeError) as exc:
+            message = exc.args[0] if isinstance(exc, KeyError) and exc.args else str(exc)
+            err_console.print(f"[bold red]Error:[/bold red] {escape(str(message))}")
+            raise typer.Exit(code=1) from exc
+
+    return wrapper
 
 
 def _echo_calibration(cal: Calibration) -> None:
@@ -45,12 +67,13 @@ def _echo_calibration(cal: Calibration) -> None:
 
 
 @app.command()
+@_handle_errors
 def calibrate(
     evaluator: str = typer.Option("fixture", help="Evaluator name (fixture / superkalam)."),
     demo: bool = typer.Option(False, "--demo", help="Use bundled demo fixtures (implies evaluator=fixture)."),
     out: Path = typer.Option(Path("./calibration.json"), help="Where to persist the calibration."),
-    k_runs: int = typer.Option(5, help="Runs per reference answer (default 5)."),
-    n_answers: int = typer.Option(10, help="Reference answers to use (default 10)."),
+    k_runs: int = typer.Option(5, min=2, help="Runs per reference answer (default 5, minimum 2)."),
+    n_answers: int = typer.Option(10, min=1, help="Reference answers to use (default 10, minimum 1)."),
 ) -> None:
     """Run the noise-floor experiment for an evaluator."""
     if demo:
@@ -66,13 +89,14 @@ def calibrate(
 
 
 @app.command()
+@_handle_errors
 def run(
     evaluator: str = typer.Option("fixture", help="Evaluator name."),
     demo: bool = typer.Option(False, "--demo", help="Use bundled demo fixtures."),
     answers: Optional[Path] = typer.Option(None, help="Directory of .txt answer files (one answer per file)."),
     report: Path = typer.Option(Path("./out"), help="Directory to write reliability_report.md into."),
     calibration_path: Path = typer.Option(Path("./calibration.json"), help="Path to calibration.json."),
-    k_runs: int = typer.Option(5, help="Runs per reference answer during calibration if none exists."),
+    k_runs: int = typer.Option(5, min=2, help="Runs per reference answer during calibration if none exists (minimum 2)."),
 ) -> None:
     """Run the full reliability harness end-to-end.
 
@@ -109,14 +133,25 @@ def run(
     _echo_calibration(cal)
 
     # Score every reference answer once.
-    reference_evals = {a.id: ev.evaluate(a) for a in reference_answers}
+    reference_evals = {
+        a.id: evaluate_checked(ev, a, context="scoring the reference answer")
+        for a in reference_answers
+    }
 
-    # Apply every perturbation to every answer; score each variant.
+    # Apply every perturbation to every answer; score each variant that actually
+    # changed the answer. No-op variants are recorded, not scored or counted.
     all_results: list[PerturbationResult] = []
+    skipped: list[SkippedVariant] = []
     for a in reference_answers:
         for pert in ALL_PERTURBATIONS:
             perturbed = pert.apply(a, seed=hash(a.id) & 0xFFFF)
-            perturbed_eval = ev.evaluate(perturbed.answer)
+            reason = noop_reason(a, perturbed)
+            if reason is not None:
+                skipped.append(SkippedVariant(a.id, perturbed.perturbation_name, reason))
+                continue
+            perturbed_eval = evaluate_checked(
+                ev, perturbed.answer, context=f"perturbation '{perturbed.perturbation_name}'"
+            )
             all_results.append(PerturbationResult(
                 reference=a,
                 reference_eval=reference_evals[a.id],
@@ -124,7 +159,12 @@ def run(
                 perturbed_eval=perturbed_eval,
             ))
 
-    console.print(f"[bold]Ran {len(all_results)} perturbation × evaluation pairs.[/bold]")
+    console.print(f"[bold]Scored {len(all_results)} perturbed variants.[/bold]")
+    if skipped:
+        console.print(
+            f"[yellow]Skipped {len(skipped)} no-op variants[/yellow] "
+            "(output identical to the original); excluded from all metrics."
+        )
 
     # Split preserving vs mutating.
     from evalharness.types import ExpectedEffect
@@ -132,20 +172,32 @@ def run(
 
     inv = invariance_rate(preserving, cal)
     reg = regression_precision_at_recall(all_results, target_recall=TARGET_RECALL)
+    n_mutating = reg.true_positives + reg.false_negatives
 
-    console.print(f"[bold green]Invariance rate:[/bold green] {inv.rate:.1%} "
-                  f"({inv.within_tolerance}/{inv.total})")
-    if reg.achieved_target:
-        console.print(f"[bold green]Regression precision @ recall={TARGET_RECALL:.2f}:[/bold green] "
-                      f"{reg.precision_at_operating_point:.1%}")
+    console.print(f"Variants scored: {inv.total} meaning-preserving, {n_mutating} meaning-changing; "
+                  f"{len(skipped)} skipped.")
+    if inv.total == 0:
+        console.print("[bold yellow]Invariance rate: n/a[/bold yellow] "
+                      "(no usable meaning-preserving variants)")
     else:
-        console.print(f"[bold yellow]Regression recall = {TARGET_RECALL:.2f} NOT achieved.[/bold yellow] "
-                      f"Max recall = {reg.achieved_recall:.2f}, precision there = "
-                      f"{reg.precision_at_operating_point:.1%}")
+        console.print(f"[bold green]Invariance rate:[/bold green] {format_percent(inv.rate)} "
+                      f"({inv.within_tolerance}/{inv.total})")
+    if n_mutating == 0:
+        console.print(f"[bold yellow]Regression precision @ recall={TARGET_RECALL:.2f}: n/a[/bold yellow] "
+                      "(no usable meaning-changing variants, so recall is undefined)")
+    else:
+        if reg.achieved_target:
+            console.print(f"[bold green]Regression precision @ recall={TARGET_RECALL:.2f}:[/bold green] "
+                          f"{format_percent(reg.precision_at_operating_point)}")
+        else:
+            console.print(f"[bold yellow]Regression recall = {TARGET_RECALL:.2f} NOT achieved.[/bold yellow] "
+                          f"Max recall = {reg.achieved_recall:.2f}, precision there = "
+                          f"{format_percent(reg.precision_at_operating_point)}")
+        console.print(f"TP={reg.true_positives}  FP={reg.false_positives}  FN={reg.false_negatives}")
 
     report.mkdir(parents=True, exist_ok=True)
     md_path = report / "reliability_report.md"
-    emit_markdown(md_path, ev.name, cal, all_results, inv, reg)
+    emit_markdown(md_path, ev.name, cal, all_results, inv, reg, skipped=skipped)
     console.print(f"[green]✓[/green] report written to {md_path}")
 
 
