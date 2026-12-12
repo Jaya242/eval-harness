@@ -17,7 +17,6 @@ metrics read epsilon from here, they never hardcode it.
 """
 from __future__ import annotations
 import math
-import json
 import statistics
 from pathlib import Path
 from typing import Iterable
@@ -57,7 +56,7 @@ def calibrate(
 ) -> Calibration:
     """Measure evaluator noise using repeated evaluations of identical answers."""
     if isinstance(k_runs, bool) or not isinstance(k_runs, int) or k_runs < 2:
-    raise ValueError("k_runs must be an integer greater than or equal to 2.")
+        raise ValueError("k_runs must be an integer greater than or equal to 2.")
         
     reference_list = list(reference_answers)
     if not reference_list:

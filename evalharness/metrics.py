@@ -13,21 +13,30 @@
    Method: we score each mutating variant with a "regression signal" =
      max(0, expected_direction_sign * (reference_score - perturbed_score) on
      target_criterion)
-   Sweep a threshold over that signal; for every operating point compute
-   precision (frac of flagged variants that were true mutations) and recall
-   (frac of true mutations flagged). Pick the operating point where recall is
-   closest to 0.9 and report precision there.
+   Sweep a threshold over that signal. A variant is FLAGGED when its signal is
+   >= the threshold. Variants with equal signals are always flagged together
+   (the sweep moves over distinct signal values, never between tied ones), and
+   a signal of 0 (no movement in the expected direction) is never flagged. For
+   every operating point, precision (frac of flagged variants that were true
+   mutations) and recall (frac of true mutations flagged) are computed from the
+   actual flagged set. We report the operating point with the smallest recall
+   that still meets the target (0.9); recall below the target is never rounded
+   up or reported as meeting it.
 
    True-negative controls come from PRESERVING variants: they should NOT be
-   flagged. Their regression signal is (score change on the target-like
-   criteria); flagging them is a false positive.
+   flagged. Their regression signal is the largest score drop on any criterion;
+   flagging them is a false positive.
 
-   If 0.9 recall is genuinely unachievable (e.g., fixture data too weak), we
-   report the maximum achievable recall alongside precision and mark the metric
-   as `unachieved`. Never silently substitute a different recall target.
+   If the target recall is unachievable (e.g., fixture data too weak, or some
+   mutations produce no signal at all), we report the maximum achievable recall
+   (at the operating point with the best precision among those) alongside its
+   precision and set `achieved_target=False`. Never silently substitute a
+   different recall target. If nothing can be flagged, the threshold is +inf and
+   TP = FP = 0.
 """
 from __future__ import annotations
 
+import math
 import statistics
 from dataclasses import dataclass
 from typing import Iterable
@@ -53,7 +62,12 @@ class InvarianceOutcome:
 
     @property
     def rate(self) -> float:
-        return self.within_tolerance / self.total if self.total else 0.0
+        """Fraction within tolerance, or NaN when there were no variants.
+
+        With zero variants the rate is undefined; 0.0 would read as "everything
+        failed" and 1.0 as "everything passed", so we return NaN instead.
+        """
+        return self.within_tolerance / self.total if self.total else math.nan
 
 
 @dataclass(frozen=True)
@@ -73,8 +87,18 @@ def invariance_rate(
     preserving_results: Iterable[PerturbationResult],
     calibration: Calibration,
 ) -> InvarianceOutcome:
-    """Fraction of preserving variants that stayed within epsilon on ALL criteria."""
+    """Fraction of preserving variants that stayed within epsilon on ALL criteria.
+
+    An empty input yields total=0, no violations and an undefined (NaN) rate.
+    """
     results = list(preserving_results)
+    if not results:
+        return InvarianceOutcome(
+            total=0,
+            within_tolerance=0,
+            per_perturbation_rate={},
+            violations=[],
+        )
     within = 0
     violations: list[PerturbationResult] = []
     per_perturbation_counts: dict[str, tuple[int, int]] = {}  # name -> (within, total)
@@ -126,22 +150,32 @@ def regression_precision_at_recall(
     all_results: Iterable[PerturbationResult],
     target_recall: float = TARGET_RECALL,
 ) -> RegressionOutcome:
-    """Compute precision at the operating point where recall is closest to target.
+    """Compute precision at the lowest-recall operating point meeting target_recall.
 
     Positives = variants where the evaluator flagged the perturbation as a
-    regression (signal >= threshold). Ground truth positive = MUTATE variant.
+    regression (signal >= threshold, signal > 0). Ground truth positive = MUTATE
+    variant. Tied signals are flagged as a group. TP/FP/FN, precision and recall
+    are all derived from the flagged set at the reported threshold.
+
+    If no operating point reaches target_recall, the operating point with the
+    highest recall (ties broken by higher precision, i.e. the higher threshold)
+    is reported and `achieved_target` is False.
     """
+    if not 0.0 < target_recall <= 1.0:
+        raise ValueError("target_recall must be in the interval (0, 1].")
+
     results = list(all_results)
     mutating = [r for r in results if r.perturbed.expected_effect == ExpectedEffect.MUTATE]
     preserving = [r for r in results if r.perturbed.expected_effect == ExpectedEffect.PRESERVE]
 
     total_positives = len(mutating)
     if total_positives == 0:
+        # Recall is undefined without positives; nothing is flagged.
         return RegressionOutcome(
             achieved_recall=0.0,
             precision_at_operating_point=0.0,
             achieved_target=False,
-            threshold=0.0,
+            threshold=math.inf,
             true_positives=0,
             false_positives=0,
             false_negatives=0,
@@ -149,61 +183,55 @@ def regression_precision_at_recall(
             missed=[],
         )
 
-    scored: list[tuple[float, bool]] = []
-    for r in mutating:
-        scored.append((_regression_signal(r), True))
-    for r in preserving:
-        scored.append((_regression_signal(r), False))
-    scored.sort(key=lambda x: -x[0])
+    mutating_signals = [_regression_signal(r) for r in mutating]
+    preserving_signals = [_regression_signal(r) for r in preserving]
 
-    # Sweep thresholds by walking down the sorted signals.
+    def counts_at(threshold: float) -> tuple[int, int]:
+        tp = sum(1 for sig in mutating_signals if sig >= threshold)
+        fp = sum(1 for sig in preserving_signals if sig >= threshold)
+        return tp, fp
+
+    # Candidate thresholds are the distinct positive signal values, highest first.
+    # Each candidate flags EVERY variant tied at that value, so a tied group is
+    # never split across the operating point.
+    candidates = sorted(
+        {sig for sig in mutating_signals + preserving_signals if sig > 0.0},
+        reverse=True,
+    )
+
+    # Default: flag nothing.
+    best_threshold = math.inf
+    best_tp = best_fp = 0
     best_recall = 0.0
     best_precision = 0.0
-    best_threshold = float("inf")
-    best_tp = best_fp = 0
-    best_gap = float("inf")
+    achieved_target = False
 
-    tp = fp = 0
-    for i, (sig, is_pos) in enumerate(scored):
-        if is_pos:
-            tp += 1
-        else:
-            fp += 1
+    for threshold in candidates:
+        tp, fp = counts_at(threshold)
         recall = tp / total_positives
-        precision = tp / (tp + fp)
-        # Pick operating point closest to target_recall (prefer meeting or exceeding it).
-        gap = abs(recall - target_recall)
-        if recall >= target_recall and gap < best_gap:
-            best_gap = gap
-            best_recall = recall
-            best_precision = precision
-            best_threshold = sig
-            best_tp, best_fp = tp, fp
-        elif recall < target_recall and (best_recall < target_recall):
-            # Track max-achieved recall in case we never hit target.
-            if recall > best_recall:
-                best_recall = recall
-                best_precision = precision
-                best_threshold = sig
-                best_tp, best_fp = tp, fp
-
-    achieved_target = best_recall >= target_recall
+        precision = tp / (tp + fp)  # tp + fp >= 1: at least one signal == threshold
+        if recall >= target_recall:
+            # Recall only grows as the threshold drops, so the first candidate
+            # that meets the target has the best precision among those that do.
+            best_threshold, best_tp, best_fp = threshold, tp, fp
+            best_recall, best_precision = recall, precision
+            achieved_target = True
+            break
+        if recall > best_recall:
+            # Strict improvement only: on equal recall keep the higher threshold.
+            best_threshold, best_tp, best_fp = threshold, tp, fp
+            best_recall, best_precision = recall, precision
 
     # Per-perturbation flag rate at the chosen threshold.
-    per_perturbation_flag_rate: dict[str, tuple[int, int]] = {}
+    flag_counts: dict[str, tuple[int, int]] = {}
     missed: list[PerturbationResult] = []
-    for r in mutating:
+    for r, sig in zip(mutating, mutating_signals):
         name = r.perturbed.perturbation_name
-        flagged = _regression_signal(r) >= best_threshold
-        f, t = per_perturbation_flag_rate.get(name, (0, 0))
-        per_perturbation_flag_rate[name] = (f + int(flagged), t + 1)
+        flagged = sig >= best_threshold
+        f, t = flag_counts.get(name, (0, 0))
+        flag_counts[name] = (f + int(flagged), t + 1)
         if not flagged:
             missed.append(r)
-
-    per_pert_rate = {
-        name: (f / t if t else 0.0) for name, (f, t) in per_perturbation_flag_rate.items()
-    }
-    false_negatives = total_positives - best_tp
 
     return RegressionOutcome(
         achieved_recall=best_recall,
@@ -212,8 +240,10 @@ def regression_precision_at_recall(
         threshold=best_threshold,
         true_positives=best_tp,
         false_positives=best_fp,
-        false_negatives=false_negatives,
-        per_perturbation_flag_rate=per_pert_rate,
+        false_negatives=total_positives - best_tp,
+        per_perturbation_flag_rate={
+            name: (f / t if t else 0.0) for name, (f, t) in flag_counts.items()
+        },
         missed=missed,
     )
 
