@@ -194,10 +194,19 @@ def load_demo_answers() -> list[Answer]:
 
 
 def load_answers_from_dir(directory: Path) -> list[Answer]:
+    if not directory.is_dir():
+        raise FileNotFoundError(f"Answer directory not found: {directory}")
     files = sorted(directory.glob("*.txt"))
     if not files:
         raise FileNotFoundError(f"No .txt files found in {directory}")
-    return [
-        Answer(id=f.stem, text=f.read_text().strip())
-        for f in files
-    ]
+    answers: list[Answer] = []
+    for f in files:
+        try:
+            # utf-8-sig also accepts a leading BOM, which would otherwise end up in the text.
+            text = f.read_text(encoding="utf-8-sig").strip()
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"Answer file '{f}' is not valid UTF-8: {exc}") from exc
+        if not text:
+            raise ValueError(f"Answer file '{f}' is empty.")
+        answers.append(Answer(id=f.stem, text=text))
+    return answers

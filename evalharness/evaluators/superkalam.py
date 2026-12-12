@@ -14,6 +14,7 @@ would silently corrupt the reliability numbers.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 
@@ -72,22 +73,40 @@ class SuperKalamEvaluator:
         return self._parse(raw, answer.id)
 
     def _parse(self, raw: str, answer_id: str) -> EvalResult:
+        """Parse the model's JSON reply. Invalid scores are rejected, never clipped:
+        clipping would hide a model answering on the wrong scale (e.g. 85 -> 10)."""
         # Tolerate stray whitespace or code fences.
         match = re.search(r"\{[^{}]*\}", raw, re.DOTALL)
         if not match:
             raise ValueError(f"Evaluator returned no JSON object: {raw[:200]!r}")
-        data = json.loads(match.group(0))
+        try:
+            data = json.loads(match.group(0))
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"Evaluator returned invalid JSON ({exc}): {match.group(0)[:200]!r}"
+            ) from exc
 
         scores: list[CriterionScore] = []
         for c in ALL_CRITERIA:
             if c not in data:
                 raise ValueError(f"Missing criterion {c!r} in evaluator response: {data}")
-            raw_score = float(data[c])
-            clipped = max(0.0, min(10.0, raw_score))
+            value = data[c]
+            if value is None:
+                raise ValueError(f"Null score for criterion {c!r} in evaluator response: {data}")
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(
+                    f"Non-numeric score for criterion {c!r}: {value!r} (expected a number 0-10)"
+                )
+            if not math.isfinite(value):
+                raise ValueError(f"Non-finite score for criterion {c!r}: {value!r}")
+            if not 0.0 <= value <= 10.0:
+                raise ValueError(
+                    f"Out-of-range score for criterion {c!r}: {value!r} (expected 0-10)"
+                )
             scores.append(
                 CriterionScore(
                     criterion=c,
-                    score=round(clipped, 2),
+                    score=round(float(value), 2),
                     rationale=SUPERKALAM_4CRIT[c],
                 )
             )

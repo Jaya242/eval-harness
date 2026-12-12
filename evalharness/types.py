@@ -4,7 +4,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 
 
 CriterionKey = Literal["understanding", "structure", "facts", "depth"]
@@ -78,6 +78,22 @@ class PerturbedAnswer(BaseModel):
     reference_id: str
     answer: Answer
 
+    @model_validator(mode="after")
+    def _check_effect_tags(self) -> "PerturbedAnswer":
+        """MUTATE needs a target and a direction; PRESERVE must carry neither."""
+        if self.expected_effect == ExpectedEffect.MUTATE:
+            if self.target_criterion is None or self.expected_direction is None:
+                raise ValueError(
+                    f"MUTATE perturbation '{self.perturbation_name}' requires both "
+                    "target_criterion and expected_direction."
+                )
+        elif self.target_criterion is not None or self.expected_direction is not None:
+            raise ValueError(
+                f"PRESERVE perturbation '{self.perturbation_name}' must not set "
+                "target_criterion or expected_direction."
+            )
+        return self
+
 
 class PerturbationResult(BaseModel):
     """A perturbed answer plus its evaluation score. This is the unit metrics operate on."""
@@ -91,4 +107,11 @@ class PerturbationResult(BaseModel):
         """Score change per criterion (perturbed - reference)."""
         ref = self.reference_eval.by_criterion()
         pert = self.perturbed_eval.by_criterion()
-        return {c: pert[c] - ref[c] for c in ref}
+        expected = set(ALL_CRITERIA)
+        if set(ref) != expected or set(pert) != expected:
+            raise ValueError(
+                f"Cannot compute deltas for '{self.perturbed.perturbation_name}' on "
+                f"'{self.reference.id}': expected scores for exactly {list(ALL_CRITERIA)}, "
+                f"got reference={sorted(ref)} perturbed={sorted(pert)}."
+            )
+        return {c: pert[c] - ref[c] for c in ALL_CRITERIA}

@@ -38,19 +38,27 @@ from __future__ import annotations
 
 import math
 import statistics
+from collections import Counter
 from dataclasses import dataclass
-from typing import Iterable
+from typing import Iterable, Sequence
 
 from evalharness.calibration import Calibration
 from evalharness.types import (
     ALL_CRITERIA,
+    Answer,
     CriterionKey,
     ExpectedEffect,
     PerturbationResult,
+    PerturbedAnswer,
 )
 
 
 TARGET_RECALL = 0.9
+
+# Scores are rounded to 2 decimals, so differences of "equal" drops differ in the
+# last float bits (e.g. 1.0-0.7 vs 1.12-0.82). Comparisons use this many decimals
+# so mathematically equal signals tie, and |delta| == epsilon counts as within.
+_SIGNAL_DECIMALS = 9
 
 
 @dataclass(frozen=True)
@@ -83,6 +91,49 @@ class RegressionOutcome:
     missed: list[PerturbationResult]
 
 
+@dataclass(frozen=True)
+class SkippedVariant:
+    """A perturbed variant that was left out of every metric, and why."""
+
+    reference_id: str
+    perturbation_name: str
+    reason: str
+
+
+def noop_reason(reference: Answer, perturbed: PerturbedAnswer) -> str | None:
+    """Why this variant carries no signal, or None if it really changed the answer.
+
+    A variant is a no-op if the perturbation reported an identity fallback (it
+    could not apply, e.g. no number to alter) or if its text equals the reference.
+    Scoring it would measure evaluator noise only, so it must not count as a
+    missed regression (MUTATE) or a free invariance pass (PRESERVE).
+    """
+    fallback = perturbed.answer.metadata.get("identity_fallback")
+    if fallback:
+        return f"identity_fallback: {fallback}"
+    if perturbed.answer.text == reference.text:
+        return "text_unchanged"
+    return None
+
+
+def _reject_duplicate_records(results: Sequence[PerturbationResult]) -> None:
+    """Each (reference answer, perturbation) pair must appear exactly once.
+
+    That pair is what the pipeline produces (one variant per answer per registered
+    perturbation) and what the variant's own id encodes. A repeated pair would be
+    counted twice in every rate, so it is an error, never silently deduplicated.
+    """
+    counts = Counter((r.reference.id, r.perturbed.perturbation_name) for r in results)
+    duplicates = sorted((k, n) for k, n in counts.items() if n > 1)
+    if duplicates:
+        shown = ", ".join(f"({ref!r}, {name!r}) x{n}" for (ref, name), n in duplicates[:5])
+        more = f" and {len(duplicates) - 5} more" if len(duplicates) > 5 else ""
+        raise ValueError(
+            f"Duplicate perturbation results for (reference id, perturbation): "
+            f"{shown}{more}. Each pair may appear only once."
+        )
+
+
 def invariance_rate(
     preserving_results: Iterable[PerturbationResult],
     calibration: Calibration,
@@ -92,6 +143,14 @@ def invariance_rate(
     An empty input yields total=0, no violations and an undefined (NaN) rate.
     """
     results = list(preserving_results)
+    for r in results:
+        if r.perturbed.expected_effect != ExpectedEffect.PRESERVE:
+            raise ValueError(
+                f"invariance_rate accepts only PRESERVE variants, got "
+                f"{r.perturbed.expected_effect.value} variant "
+                f"'{r.perturbed.perturbation_name}' for '{r.reference.id}'."
+            )
+    _reject_duplicate_records(results)
     if not results:
         return InvarianceOutcome(
             total=0,
@@ -105,7 +164,11 @@ def invariance_rate(
 
     for r in results:
         deltas = r.deltas()
-        ok = all(abs(deltas[c]) <= calibration.epsilon(c) for c in ALL_CRITERIA)
+        ok = all(
+            round(abs(deltas[c]), _SIGNAL_DECIMALS)
+            <= round(calibration.epsilon(c), _SIGNAL_DECIMALS)
+            for c in ALL_CRITERIA
+        )
         if ok:
             within += 1
         else:
@@ -135,15 +198,19 @@ def _regression_signal(r: PerturbationResult) -> float:
     """
     if r.perturbed.expected_effect == ExpectedEffect.MUTATE:
         c = r.perturbed.target_criterion
-        assert c is not None, "MUTATE perturbation missing target_criterion"
+        direction = r.perturbed.expected_direction
+        if c is None or direction not in ("down", "up"):
+            raise ValueError(
+                f"MUTATE variant '{r.perturbed.perturbation_name}' for "
+                f"'{r.reference.id}' needs target_criterion and expected_direction "
+                f"('down' or 'up'); got {c!r} and {direction!r}."
+            )
         delta = r.deltas()[c]  # perturbed - reference
         # expected_direction "down" means we expect delta < 0.
-        if r.perturbed.expected_direction == "down":
-            return max(0.0, -delta)
-        else:  # "up"
-            return max(0.0, delta)
+        signal = -delta if direction == "down" else delta
+        return round(max(0.0, signal), _SIGNAL_DECIMALS)
     # preserving: signal = magnitude of the largest drop on any criterion.
-    return max(0.0, max(-d for d in r.deltas().values()))
+    return round(max(0.0, max(-d for d in r.deltas().values())), _SIGNAL_DECIMALS)
 
 
 def regression_precision_at_recall(
@@ -165,6 +232,7 @@ def regression_precision_at_recall(
         raise ValueError("target_recall must be in the interval (0, 1].")
 
     results = list(all_results)
+    _reject_duplicate_records(results)
     mutating = [r for r in results if r.perturbed.expected_effect == ExpectedEffect.MUTATE]
     preserving = [r for r in results if r.perturbed.expected_effect == ExpectedEffect.PRESERVE]
 
@@ -252,6 +320,8 @@ def per_criterion_drift(
     results: Iterable[PerturbationResult],
 ) -> dict[str, dict[CriterionKey, float]]:
     """Mean absolute delta per (perturbation, criterion) — the heatmap for the report."""
+    results = list(results)
+    _reject_duplicate_records(results)
     grouped: dict[str, dict[CriterionKey, list[float]]] = {}
     for r in results:
         name = r.perturbed.perturbation_name
