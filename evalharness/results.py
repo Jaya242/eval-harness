@@ -137,7 +137,7 @@ from evalharness.metrics import (
     regression_signal,
 )
 from evalharness.protocols import Perturbation
-from evalharness.rubrics import SUPERKALAM_4CRIT
+from evalharness.rubrics import FOUR_CRITERIA_RUBRIC
 from evalharness.types import (
     ALL_CRITERIA,
     Answer,
@@ -996,8 +996,8 @@ def build_results(
     regression: RegressionOutcome | None,
     execution: ExecutionInfo,
     perturbations: Sequence[Perturbation],
-    rubric: Mapping[str, str] = SUPERKALAM_4CRIT,
-    rubric_name: str = "superkalam_4",
+    rubric: Mapping[str, str] = FOUR_CRITERIA_RUBRIC,
+    rubric_name: str = "four_criteria",
     target_recall: float = TARGET_RECALL,
 ) -> RunResults:
     """Assemble and validate the record of one run from the run's in-memory objects.

@@ -65,7 +65,7 @@ def test_builtin_identities_are_valid():
     from evalharness.evaluators import get_evaluator
     from evalharness.experiment import evaluator_identity
     assert evaluator_identity(get_evaluator("fixture", seed=1))
-    for name in ("fixture", "superkalam", "σ-judge", "My Judge v2", "my-eval_2.1"):
+    for name in ("fixture", "remote-style", "σ-judge", "My Judge v2", "my-eval_2.1"):
         assert check_evaluator_name(name) == name
 
 

@@ -6,7 +6,6 @@ from pydantic import ValidationError
 
 from evalharness.calibration import Calibration, calibrate
 from evalharness.evaluators.fixture import FixtureEvaluator
-from evalharness.evaluators.superkalam import SuperKalamEvaluator
 from evalharness.experiment import (
     SCHEMA_VERSION,
     CalibrationIncompatible,
@@ -17,6 +16,7 @@ from evalharness.experiment import (
     evaluator_identity,
 )
 from evalharness.types import Answer, EvalResult
+from tests.evaluator_doubles import RemoteStyleEvaluator
 
 ANSWERS = [
     Answer(id="a1", text="First answer text."),
@@ -78,13 +78,12 @@ def test_fixture_identity_names_scorer_noise_and_rubric():
     assert identity == FixtureEvaluator(seed=99).identity  # the seed is not identity
 
 
-def test_live_identity_covers_model_prompt_rubric_and_settings():
-    ev = SuperKalamEvaluator.__new__(SuperKalamEvaluator)  # no API key needed
-    identity = ev.identity
+def test_remote_style_identity_covers_model_prompt_rubric_and_settings():
+    identity = RemoteStyleEvaluator().identity
     assert set(identity) == {"model", "prompt_sha256", "rubric_sha256", "max_tokens", "temperature"}
-    assert identity["model"] == "claude-sonnet-4-6"
-    assert "UPSC" not in "".join(identity.values())  # hashes, never prompt text
-    assert SuperKalamEvaluator.seedable is False
+    assert identity["model"] == "model-a"
+    assert "Score the answer" not in "".join(identity.values())  # hashes, never prompt text
+    assert RemoteStyleEvaluator.seedable is False
 
 
 def test_evaluator_without_identity_has_empty_identity():
@@ -114,8 +113,8 @@ def test_build_records_the_experiment_without_calling_the_evaluator():
 def test_seed_recorded_only_for_seedable_evaluators():
     assert _config().seed == 11
     assert build_experiment_config(_Plain(), ANSWERS, 5, seed=11).seed is None
-    live = SuperKalamEvaluator.__new__(SuperKalamEvaluator)
-    assert build_experiment_config(live, ANSWERS, 5, seed=11).seed is None
+    remote = RemoteStyleEvaluator()
+    assert build_experiment_config(remote, ANSWERS, 5, seed=11).seed is None
     assert _config(seed=None).seed is None
 
 
@@ -205,9 +204,9 @@ def test_seed_compare_when_calibration_recorded_no_seed():
 
 
 def test_seed_skipped_for_unseedable_evaluators():
-    live = SuperKalamEvaluator.__new__(SuperKalamEvaluator)
-    stored = build_experiment_config(live, ANSWERS, 5, seed=1)
-    requested = build_experiment_config(live, ANSWERS, 5, seed=2)
+    remote = RemoteStyleEvaluator()
+    stored = build_experiment_config(remote, ANSWERS, 5, seed=1)
+    requested = build_experiment_config(remote, ANSWERS, 5, seed=2)
     assert check_compatibility(stored, requested, compare_seed=True) == []
 
 
@@ -388,29 +387,29 @@ def test_valid_file_still_loads(tmp_path):
 
 # --- Step 4: identity sensitivity ---------------------------------------------
 
-def _live():
-    return SuperKalamEvaluator.__new__(SuperKalamEvaluator)  # no API key needed
+def _remote():
+    return RemoteStyleEvaluator()  # no network, no credential
 
 
 @pytest.mark.parametrize("attr, value, key", [
-    ("_MODEL", "claude-other-model", "model"),
+    ("_MODEL", "model-b", "model"),
     ("_PROMPT_TEMPLATE", "a different prompt {answer}", "prompt_sha256"),
-    ("SUPERKALAM_4CRIT", {"understanding": "changed"}, "rubric_sha256"),
+    ("_RUBRIC", {"understanding": "changed"}, "rubric_sha256"),
     ("_MAX_TOKENS", 999, "max_tokens"),
 ])
-def test_live_identity_changes_with_each_input(monkeypatch, attr, value, key):
-    from evalharness.evaluators import superkalam
+def test_remote_style_identity_changes_with_each_input(monkeypatch, attr, value, key):
+    from tests import evaluator_doubles
 
-    before = _live().identity
-    monkeypatch.setattr(superkalam, attr, value)
-    after = _live().identity
+    before = _remote().identity
+    monkeypatch.setattr(evaluator_doubles, attr, value)
+    after = _remote().identity
     assert {k for k in before if before[k] != after[k]} == {key}
 
 
 @pytest.mark.parametrize("attr, value, key", [
     ("SCORER_VERSION", "2", "scorer_version"),
     ("_NOISE_SIGMA", 0.5, "noise_sigma"),
-    ("SUPERKALAM_4CRIT", {"understanding": "changed"}, "rubric_sha256"),
+    ("FOUR_CRITERIA_RUBRIC", {"understanding": "changed"}, "rubric_sha256"),
 ])
 def test_fixture_identity_changes_with_each_input(monkeypatch, attr, value, key):
     from evalharness.evaluators import fixture
@@ -430,5 +429,5 @@ def test_identity_change_makes_a_stored_calibration_incompatible(monkeypatch):
         cal.ensure_compatible(build_experiment_config(FixtureEvaluator(), ANSWERS, 3))
 
 
-def test_live_identity_is_stable_and_seed_independent():
-    assert _live().identity == _live().identity
+def test_remote_style_identity_is_stable_and_seed_independent():
+    assert _remote().identity == _remote().identity

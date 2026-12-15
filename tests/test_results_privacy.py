@@ -42,10 +42,10 @@ MESSAGES = {
     "nested braces": "response: {'a': {'text': 'CANARY-NESTED-BRACES about federalism and states'}}",
     "json api key": '{"api_key": "CANARY-JSON-KEY", "model": "x"}',
     "dict-repr api key": "{'api_key': 'CANARY-DICT-KEY'}",
-    "ANTHROPIC_API_KEY": "env ANTHROPIC_API_KEY=CANARYENVKEY12345 was rejected",
+    "EVAL_JUDGE_API_KEY": "env EVAL_JUDGE_API_KEY=CANARYENVKEY12345 was rejected",
     "client_secret": "client_secret=CANARYCLIENTSECRET",
     "access_token": "access_token=CANARYACCESSTOKEN refresh_token: CANARYREFRESH",
-    "anthropic key": "invalid x-api-key sk-ant-api03-CANARYANTHROPICKEY0123456789",
+    "api key shape": "invalid x-api-key sk-ant-api03-CANARYKEYSHAPE0123456789",
     "bearer": "Authorization: Bearer CANARYBEARERTOKEN",
     "basic": "Authorization: Basic Q0FOQVJZQkFTSUM6c2VjcmV0",
     "url userinfo": "GET https://user:CANARYUSERINFO@api.example.com/v1 failed",
@@ -335,7 +335,7 @@ def test_base_seed_stays_a_number():
 
 def test_record_does_not_depend_on_the_environment(monkeypatch):
     before = build_results(**run_pipeline()).to_json()
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "plainvalue-without-prefix-9876")
+    monkeypatch.setenv("EVAL_JUDGE_API_KEY", "plainvalue-without-prefix-9876")
     monkeypatch.setenv("MONKEY_NAME", "bananas-bananas")
     monkeypatch.setenv("HOME", "/Users/canary-home")
     after = build_results(**run_pipeline()).to_json()

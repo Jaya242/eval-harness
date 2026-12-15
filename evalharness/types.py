@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, ConfigDict, model_validator
 
 
 CriterionKey = Literal["understanding", "structure", "facts", "depth"]
-"""The four rubric criteria SuperKalam publishes for UPSC Mains evaluation.
+"""The four rubric criteria every evaluator scores.
 
 Each returns a 0-10 score. Kept as a Literal so mistyped criteria fail loudly
 at type-check time rather than silently landing in metrics.
