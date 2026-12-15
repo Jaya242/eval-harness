@@ -25,6 +25,7 @@ pytestmark = pytest.mark.skipif(os.name != "posix", reason="uses POSIX permissio
 SCRIPT = (Path(__file__).resolve().parents[1] / "skills" / "llm-evaluator-reliability-engineer"
           / "scripts" / "preflight.py")
 CANARY = "CANARY-key-9f3a1c-do-not-print"
+SECRET_VAR = "EVAL_JUDGE_API_KEY"  # a credential-like variable: preflight must never read or print it
 
 _spec = importlib.util.spec_from_file_location("skill_preflight", SCRIPT)
 pf = importlib.util.module_from_spec(_spec)
@@ -47,7 +48,7 @@ def fake_child(*args, **kwargs):
 @pytest.fixture
 def fake(monkeypatch):
     monkeypatch.setattr(pf, "_child", fake_child)
-    monkeypatch.delenv(pf.KEY_VAR, raising=False)
+    monkeypatch.delenv(SECRET_VAR, raising=False)
 
 
 def levels(findings, level):
@@ -59,9 +60,9 @@ def has(findings, level, text):
 
 
 def run_script(args, cwd, *, key=None, extra_env=None, python=None):
-    env = {k: v for k, v in os.environ.items() if k != pf.KEY_VAR}
+    env = {k: v for k, v in os.environ.items() if k != SECRET_VAR}
     if key is not None:
-        env[pf.KEY_VAR] = key
+        env[SECRET_VAR] = key
     env.update(extra_env or {})
     return subprocess.run([python or sys.executable, str(SCRIPT), *args], cwd=cwd, env=env,
                           capture_output=True, text=True, timeout=180)
@@ -151,90 +152,53 @@ def test_hostile_evaluator_name_is_escaped():
     assert "\x1b" not in text and "\n" not in text
 
 
-def test_fixture_needs_no_key_and_is_not_a_check_of_the_users_evaluator(monkeypatch):
-    monkeypatch.delenv(pf.KEY_VAR, raising=False)
+def test_fixture_needs_no_credentials_and_is_not_a_check_of_the_users_evaluator():
     findings = pf.check_evaluator("fixture", demo=False)
     assert not levels(findings, pf.FAIL)
     assert "not the user's evaluator" in levels(findings, pf.PASS)[0]
 
 
 def test_demo_overrides_evaluator_with_a_warning():
-    findings = pf.check_evaluator("superkalam", demo=True)
+    findings = pf.check_evaluator("my-judge", demo=True)
     assert has(findings, pf.WARN, "--demo overrides")
     assert not levels(findings, pf.FAIL)
 
 
-def test_superkalam_without_key_fails(monkeypatch):
-    monkeypatch.delenv(pf.KEY_VAR, raising=False)
-    findings = pf.check_evaluator("superkalam", demo=False)
-    assert has(findings, pf.FAIL, "ANTHROPIC_API_KEY is not set")
-    assert has(findings, pf.WARN, "paid API calls")
+def test_only_the_fixture_evaluator_is_supported():
+    assert pf.SUPPORTED_EVALUATORS == ("fixture",)
+    findings = pf.check_evaluator("my-judge", demo=False)
+    assert has(findings, pf.FAIL, "Unsupported evaluator") and "approval" in " ".join(m for _, m in findings)
 
 
-class PresenceOnlyEnviron(dict):
-    """An environment whose values cannot be read: only ``in`` works."""
+def test_the_environment_is_never_read(monkeypatch):
+    class Unreadable(dict):
+        def _no(self, *a, **k):
+            raise AssertionError("preflight read the environment")
+        __getitem__ = get = items = values = pop = setdefault = copy = _no
 
-    def _no(self, *a, **k):
-        raise AssertionError("preflight read an environment value")
+        def __iter__(self):
+            raise AssertionError("preflight iterated the environment")
 
-    __getitem__ = get = items = values = pop = setdefault = copy = _no
-
-    def __iter__(self):
-        raise AssertionError("preflight iterated the environment")
-
-
-def test_key_presence_is_checked_without_reading_the_value(monkeypatch):
-    monkeypatch.setattr(os, "environ", PresenceOnlyEnviron({pf.KEY_VAR: CANARY}))
-    findings = pf.check_evaluator("superkalam", demo=False)  # would raise if the value were read
-    assert has(findings, pf.PASS, "is set") and CANARY not in " ".join(m for _, m in findings)
-    monkeypatch.setattr(os, "environ", PresenceOnlyEnviron({}))
-    assert has(pf.check_evaluator("superkalam", demo=False), pf.FAIL, "is not set")
+    monkeypatch.setattr(os, "environ", Unreadable({SECRET_VAR: CANARY}))
+    findings = pf.check_evaluator("fixture", demo=False)  # would raise if it looked at the environment
+    assert not levels(findings, pf.FAIL) and CANARY not in " ".join(m for _, m in findings)
 
 
-def test_empty_key_is_reported_only_as_set_because_the_value_is_not_inspected(monkeypatch):
-    monkeypatch.setenv(pf.KEY_VAR, "")
-    findings = pf.check_evaluator("superkalam", demo=False)
-    assert has(findings, pf.PASS, "is set") and not levels(findings, pf.FAIL)
-    assert "Only its presence was checked" in levels(findings, pf.PASS)[0]
-
-
-def test_key_message_states_presence_is_not_validity(monkeypatch):
-    monkeypatch.setenv(pf.KEY_VAR, CANARY)
-    message = levels(pf.check_evaluator("superkalam", demo=False), pf.PASS)[0]
-    assert "does not establish that the key is valid or authorized" in message
-    assert "only a successful live SuperKalam request can show that the credential works" in message
-    assert "a fixture or demo run does not validate it" in message
-    assert "only a successful run does" not in message  # the vaguer earlier wording
-
-
-def test_superkalam_key_set_is_a_pass_that_does_not_claim_validity(monkeypatch):
-    monkeypatch.setenv(pf.KEY_VAR, CANARY)
-    findings = pf.check_evaluator("superkalam", demo=False)
-    text = " ".join(m for _, m in findings)
-    assert CANARY not in text
-    assert has(findings, pf.PASS, "is set")
-    passed = " ".join(levels(findings, pf.PASS))
-    assert "does not establish that the key is valid or authorized" in passed
-    assert "fixture or demo run does not validate it" in passed
-
-
-def test_key_value_never_printed_end_to_end(tmp_path):
-    out = run_script(["--evaluator", "superkalam", "--demo"], tmp_path, key=CANARY,
-                     extra_env={"SOME_SECRET_TOKEN": "zz-token-value"})
+def test_secret_value_never_printed_end_to_end(tmp_path):
+    out = run_script(["--demo"], tmp_path, key=CANARY, extra_env={"SOME_SECRET_TOKEN": "zz-token-value"})
     assert CANARY not in out.stdout + out.stderr
     assert "zz-token-value" not in out.stdout + out.stderr
-    out = run_script(["--evaluator", "superkalam", "--answers", str(tmp_path / "nope")], tmp_path, key=CANARY)
+    out = run_script(["--answers", str(tmp_path / "nope")], tmp_path, key=CANARY)
     assert CANARY not in out.stdout + out.stderr
-    assert "is set" in out.stdout
 
 
 def test_child_environment_drops_credentials_and_disables_bytecode(monkeypatch):
-    monkeypatch.setenv(pf.KEY_VAR, CANARY)
+    monkeypatch.setenv(SECRET_VAR, CANARY)
     monkeypatch.setenv("MY_API_TOKEN", "t")
     monkeypatch.setenv("DB_PASSWORD", "p")
     monkeypatch.setenv("HARMLESS_SETTING", "keep")
     env = pf._child_env()
-    assert pf.KEY_VAR not in env and "MY_API_TOKEN" not in env and "DB_PASSWORD" not in env
+    assert SECRET_VAR not in env and "MY_API_TOKEN" not in env and "DB_PASSWORD" not in env
     assert env["HARMLESS_SETTING"] == "keep" and env["PYTHONDONTWRITEBYTECODE"] == "1"
 
 
@@ -301,7 +265,6 @@ def test_answers_relative_path_resolves_against_working_directory(tmp_path, monk
 def test_no_answers_warns_that_demo_answers_would_be_used(fake):
     warn = levels(pf.check_answers(None, False, "fixture")[0], pf.WARN)[0]
     assert "bundled demo answers" in warn and "remote" not in warn
-    assert "sends the demo answers to the remote service" in levels(pf.check_answers(None, False, "superkalam")[0], pf.WARN)[0]
 
 
 def test_demo_with_answers_warns_answers_ignored(fake, tmp_path):
@@ -651,7 +614,7 @@ def test_preflight_creates_modifies_and_deletes_nothing(tmp_path):
     before = (snapshot(sandbox), snapshot(skill_dir))
     for args in (["--answers", "answers", "--report", "run", "--calibration-path", "run/calibration.json"],
                  ["--demo", "--report", "newdir/x", "--calibration-path", "newdir/x/c.json"],
-                 ["--evaluator", "superkalam", "--answers", "answers"]):
+                 ["--evaluator", "fixture", "--answers", "answers"]):
         out = run_script(args, sandbox, key=CANARY)
         assert out.returncode in (0, 1), out.stdout + out.stderr
     assert (snapshot(sandbox), snapshot(skill_dir)) == before

@@ -14,14 +14,14 @@ Teams increasingly use LLMs to score free-text answers: essays, exam responses, 
 
 Without the noise floor you cannot tell "the evaluator noticed something" from "the evaluator is just stochastic". Without separating *meaning-preserving* from *meaning-changing* perturbations, one aggregate number can hide a real regression behind an unrelated improvement. EvalHarness keeps those groups separate.
 
-The bundled rubric has four criteria, each scored 0–10: `understanding`, `structure`, `facts`, `depth`. It is modelled on SuperKalam's public UPSC Mains evaluation, and the bundled demo answers are UPSC-style.
+The bundled rubric has four criteria, each scored 0–10: `understanding`, `structure`, `facts`, `depth`. The bundled demo answers are UPSC-style essay answers.
 
 ## Key capabilities
 
 - **Noise-floor calibration**: repeated, unperturbed evaluations produce a per-criterion σ and tolerance ε = 3σ.
 - **Repeated evaluator scoring**: every reference answer is scored K times (default 5) during calibration.
 - **Calibration compatibility**: a saved calibration is reused only if it provably matches the run (evaluator, K, answers, criteria and, when `--seed` is given, the seed). A mismatch stops the run and names the differing fields; `--recalibrate` replaces a calibration explicitly.
-- **Reproducible runs**: one `--seed` drives the fixture evaluator and every perturbation, so a seeded fixture run repeats exactly. The live evaluator cannot be seeded.
+- **Reproducible runs**: one `--seed` drives the fixture evaluator and every perturbation, so a seeded fixture run repeats exactly. An evaluator that cannot be seeded stays unrepeatable.
 - **Validated evaluator output**: every evaluator call, during calibration and during the main run, goes through one shared check. Malformed output stops the run with an error that names the evaluator, answer and run, instead of corrupting the metrics.
 - **Four perturbation strategies**: two meaning-preserving (`paraphrase`, `typo_injection`) and two meaning-changing (`dropped_clause`, `injected_false_fact`).
 - **No-op detection**: a variant whose text is identical to the original, or that reports an identity fallback, is skipped before scoring, excluded from both metrics, and listed in the report.
@@ -71,11 +71,11 @@ So before scoring, each variant is checked. It is a no-op if its text equals the
 
 ### Reproducible runs
 
-`--seed` takes an integer of 0 or more. One base seed is expanded, with SHA-256 and one label per purpose, into independent seeds for the evaluator (calibration and run) and for each perturbation of each answer. If you do not pass `--seed`, the CLI picks one, prints it (`pass --seed N to reproduce this run`) and records it. With the same seed, K, answers, evaluator and package version, a `fixture` run reproduces the same results: the same `content_sha256` in `results.json`. The live `superkalam` evaluator calls a remote model and **cannot be seeded**, so a seed does not make a live run repeatable.
+`--seed` takes an integer of 0 or more. One base seed is expanded, with SHA-256 and one label per purpose, into independent seeds for the evaluator (calibration and run) and for each perturbation of each answer. If you do not pass `--seed`, the CLI picks one, prints it (`pass --seed N to reproduce this run`) and records it. With the same seed, K, answers, evaluator and package version, a `fixture` run reproduces the same results: the same `content_sha256` in `results.json`. An evaluator that cannot be seeded (for example one that calls a remote model with no sampling seed) is not made repeatable by a seed.
 
 ### Calibration reuse and compatibility
 
-`--calibration-path` names the calibration file to reuse or create (its parent directory must already exist). A file that exists is reused only if it matches this run on: evaluator name and identity (for the live evaluator: model, prompt hash, rubric hash, max tokens and temperature setting), K, N, a fingerprint of the answers, the criteria, and, only if you pass `--seed`, the seed. Package and Python versions are not compared. The check uses stored metadata and makes no evaluator call. If anything differs, the run stops with an error naming the fields, and the file is not modified. Omit `--k-runs` to inherit the calibration's K. `--recalibrate` replaces the file with a fresh calibration. A file that is not a valid calibration is never overwritten without `--recalibrate`.
+`--calibration-path` names the calibration file to reuse or create (its parent directory must already exist). A file that exists is reused only if it matches this run on: evaluator name and identity (whatever the evaluator exposes as its `identity`; the fixture's is its scorer version, noise level and rubric hash), K, N, a fingerprint of the answers, the criteria, and, only if you pass `--seed`, the seed. Package and Python versions are not compared. The check uses stored metadata and makes no evaluator call. If anything differs, the run stops with an error naming the fields, and the file is not modified. Omit `--k-runs` to inherit the calibration's K. `--recalibrate` replaces the file with a fresh calibration. A file that is not a valid calibration is never overwritten without `--recalibrate`.
 
 ### Results and reports
 
@@ -104,10 +104,9 @@ evalharness/
 ├── report.py         Markdown report writer (reads `RunResults`)
 ├── report_html.py    self-contained HTML report writer (reads `RunResults`)
 ├── evaluators/
-│   ├── fixture.py    `FixtureEvaluator`: offline, no API key, noisy by design
-│   └── superkalam.py `SuperKalamEvaluator`: Claude API adapter (needs ANTHROPIC_API_KEY)
+│   ├── fixture.py    `FixtureEvaluator`: offline, no credentials, noisy by design
 ├── perturbations/    one module per perturbation + `registry.py`
-├── rubrics/          the 4-criterion rubric text (`SUPERKALAM_4CRIT`)
+├── rubrics/          the 4-criterion rubric text (`FOUR_CRITERIA_RUBRIC`)
 └── fixtures/         `loader.py`: bundled demo answers and `.txt` directory loader
 tests/                pytest suite (calibration and experiment metadata, results and
                       their privacy, metrics, perturbations, evaluators, loader, reports,
@@ -119,7 +118,6 @@ skills/               the agent skill `llm-evaluator-reliability-engineer`
 
 **Evaluators**
 - `fixture` — a deterministic text-feature scorer (length, discourse markers, paragraph structure, numeric density) plus Gaussian noise drawn from the run's seed, so it repeats exactly for a given seed. It has deliberate flaws so the demo report shows real failure modes. Needs no network.
-- `superkalam` — asks Claude to score an answer on the four criteria and parses a JSON reply. It is a stand-in for a production SuperKalam endpoint (it does not call one) and fails at construction if `ANTHROPIC_API_KEY` is unset, rather than silently falling back to fixtures. It rejects (never clips) null, non-numeric, non-finite and out-of-range scores, so a model answering on the wrong scale is an error, not a quiet 10/10.
 
 **Perturbations** (all rule-based and reproducible given a seed; none is LLM-backed)
 
@@ -142,11 +140,11 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-`pip install -e .` installs the runtime dependencies (`anthropic`, `pydantic`, `rich`, `typer`) and the `evalharness` command. The `[dev]` extra adds `pytest`.
+`pip install -e .` installs the runtime dependencies (`pydantic`, `rich`, `typer`) and the `evalharness` command. The `[dev]` extra adds `pytest`.
 
 ## Quick start
 
-No API key is needed for demo mode.
+No API key or network access is needed for demo mode.
 
 ```bash
 evalharness --help                         # list commands
@@ -158,7 +156,7 @@ evalharness run --demo --seed 7 --report ./out
 
 `python -m evalharness ...` works as well, and is the safer form if the `evalharness` command is not on your `PATH`. Open the Markdown report with any Markdown viewer and the HTML report in a browser, for example `open ./out/reliability_report.html` on macOS. By default `run` reads and writes `./calibration.json` and `./out`; pass `--report` and `--calibration-path` to keep each experiment in its own directory (create that directory first: the CLI does not create the calibration file's parent).
 
-For the live evaluator, set `ANTHROPIC_API_KEY` and pass `--evaluator superkalam --answers DIR` instead of `--demo`. This makes many API calls: with N answers and K runs, a new calibration costs N × K calls, plus N for the originals and at most 4 × N for the variants. **If you pass neither `--demo` nor `--answers`, the CLI silently uses the bundled demo answers, even with the live evaluator**, so always pass `--answers` for a live run.
+To audit your own evaluator, add an adapter (see *Architecture*: evaluators plug in through the `Evaluator` protocol) and pass `--evaluator NAME --answers DIR` instead of `--demo`. Every evaluator call counts, and a remote one may cost money: with N answers and K runs, a new calibration costs N × K calls, plus N for the originals and at most 4 × N for the variants. **If you pass neither `--demo` nor `--answers`, the CLI silently uses the bundled demo answers, whichever evaluator you name**, so always pass `--answers` when you mean your own data.
 
 ## Configuration
 
@@ -166,7 +164,7 @@ For the live evaluator, set `ANTHROPIC_API_KEY` and pass `--evaluator superkalam
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--evaluator` | `fixture` | Evaluator to calibrate: `fixture` or `superkalam` |
+| `--evaluator` | `fixture` | Evaluator to calibrate (only `fixture` is bundled) |
 | `--demo` | off | Use the fixture evaluator (overrides `--evaluator`) |
 | `--out` | `./calibration.json` | Where to save the calibration |
 | `--k-runs` | `5` | Runs per reference answer (minimum 2) |
@@ -178,7 +176,7 @@ For the live evaluator, set `ANTHROPIC_API_KEY` and pass `--evaluator superkalam
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--evaluator` | `fixture` | Evaluator to audit: `fixture` or `superkalam` |
+| `--evaluator` | `fixture` | Evaluator to audit (only `fixture` is bundled) |
 | `--demo` | off | Use the fixture evaluator and the bundled demo answers |
 | `--answers` | none | Directory of `.txt` answers (one per file); ignored if `--demo` is set |
 | `--report` | `./out` | Directory for `results.json`, `reliability_report.md` and `reliability_report.html` (created if missing) |
@@ -189,7 +187,7 @@ For the live evaluator, set `ANTHROPIC_API_KEY` and pass `--evaluator superkalam
 
 The target recall (0.9) is a constant in `metrics.py`, not a CLI option.
 
-**Errors and exit codes.** A value below a minimum (`--k-runs 1`, `--n-answers 0` or negative, a negative `--seed`) is rejected as a usage error with exit code 2 before anything runs. Other expected failures (an empty, missing, blank or non-UTF-8 answer file, a corrupt, invalid or incompatible calibration file, a `results.json` in the report directory that is not a results file, an unknown evaluator, a missing `ANTHROPIC_API_KEY`, malformed evaluator output, an evaluator exception) print a one-line error message and exit with code 1, without a traceback. A run that fails after the experiment started also writes a partial `results.json` (status `failed`) and no reports, and never replaces an earlier *completed* `results.json` in the same directory.
+**Errors and exit codes.** A value below a minimum (`--k-runs 1`, `--n-answers 0` or negative, a negative `--seed`) is rejected as a usage error with exit code 2 before anything runs. Other expected failures (an empty, missing, blank or non-UTF-8 answer file, a corrupt, invalid or incompatible calibration file, a `results.json` in the report directory that is not a results file, an unknown evaluator, malformed evaluator output, an evaluator exception) print a one-line error message and exit with code 1, without a traceback. A run that fails after the experiment started also writes a partial `results.json` (status `failed`) and no reports, and never replaces an earlier *completed* `results.json` in the same directory.
 
 ## Understanding the metrics
 
@@ -243,7 +241,7 @@ If 0.9 recall cannot be reached, the `Regression precision` line is replaced by 
 
 ### Bundled example report
 
-[`examples/superkalam_12/reliability_report.md`](examples/superkalam_12/reliability_report.md) is a real report generated with the `fixture` evaluator on the 12 bundled demo answers, using a fresh temporary calibration (12 answers × 5 runs). It was generated by an earlier version of the report writer, so it lacks the "How to read these numbers" and "Experiment provenance" sections listed below. It shows:
+[`examples/fixture_demo_12/reliability_report.md`](examples/fixture_demo_12/reliability_report.md) is a real report generated with the `fixture` evaluator on the 12 bundled demo answers, using a fresh temporary calibration (12 answers × 5 runs). It was generated by an earlier version of the report writer, so it lacks the "How to read these numbers" and "Experiment provenance" sections listed below. It shows:
 
 - **Invariance rate:** 70.8% (17/24 meaning-preserving variants within ε on every criterion).
 - **Regression detection:** the 0.90 recall target was **not achieved**. Maximum achievable recall was 41.7% (10 of 24 meaning-changing variants flagged), with 32.3% precision at that operating point: TP = 10, FP = 21, FN = 14. The 14 missed variants produced no score drop in the expected direction, so no threshold could catch them.
@@ -277,15 +275,15 @@ The HTML report shows the same record with charts: rate bars, the noise floor, t
 | `scripts/preflight.py` | read-only readiness checks (installation, CLI options, answers, report and calibration paths, symlinks, call estimate); standard library only |
 | `scripts/summarize_results.py` | loads `results.json` through the project's own validation and checksum, then prints only stored values; exit codes 0 to 6 (0 completed and verified, 1 failed run, 2 usage error, 3 unusable file, 4 invalid content, 5 checksum mismatch, 6 package not importable) |
 
-**Prerequisites.** `evalharness` installed in the Python environment the agent will use (see *Installation*; the skill never installs it for you), and a shell. Python 3.10 or newer is the declared minimum; the project has been tested on Python 3.14.7 only. The live evaluator additionally needs network access and `ANTHROPIC_API_KEY`; the bundled `fixture` evaluator needs neither.
+**Prerequisites.** `evalharness` installed in the Python environment the agent will use (see *Installation*; the skill never installs it for you), and a shell. Python 3.10 or newer is the declared minimum; the project has been tested on Python 3.14.7 only. The bundled `fixture` evaluator needs no network access or credentials; an adapter you add yourself may.
 
 **Installation.** Copy or symlink the `skills/llm-evaluator-reliability-engineer/` directory into a skills location your agent reads. Using the same folder name as the `name` in `SKILL.md` (`llm-evaluator-reliability-engineer`) is recommended. For Claude Code that is `~/.claude/skills/llm-evaluator-reliability-engineer/` (all projects) or `.claude/skills/llm-evaluator-reliability-engineer/` (one project). Where a platform delivers the scripts as text instead of as a folder, they are self-contained: write one unchanged to a temporary file and run it with `python -I`.
 
-**Supported evaluators.** `fixture` (offline; it verifies that the harness works, never your own evaluator) and `superkalam` (the live Claude stand-in, which makes paid API calls and sends answer text to a remote service). Auditing any other evaluator means adding a hand-written branch to `get_evaluator()`; the skill documents that as an advanced change and will only propose it, with the exact diff, for your approval.
+**Supported evaluators.** `fixture` only (offline; it verifies that the harness works, never your own evaluator). Auditing any other evaluator means adding a hand-written branch to `get_evaluator()`; the skill documents that as an advanced change and will only propose it, with the exact diff, for your approval.
 
-**What it will not do without you.** Run a paid or remote evaluator (it shows the call estimate and the exact answers directory first), install anything, use `--recalibrate`, or overwrite or delete files. It always writes into a new directory, runs each experiment once, and treats a run as successful only if the CLI exits 0, all three artifacts exist and the summarizer verifies `results.json`. It reports consistency and sensitivity on your answer set, never whether an evaluator is correct, and it relays which parts of the summary are covered by the checksum.
+**What it will not do without you.** Run a paid or remote evaluator, which means a custom adapter (it shows the call estimate and the exact answers directory first), install anything, use `--recalibrate`, or overwrite or delete files. It always writes into a new directory, runs each experiment once, and treats a run as successful only if the CLI exits 0, all three artifacts exist and the summarizer verifies `results.json`. It reports consistency and sensitivity on your answer set, never whether an evaluator is correct, and it relays which parts of the summary are covered by the checksum.
 
-**Limitations.** The live-evaluator path has not been exercised end to end in development (no paid calls were made); everything about it rests on the code and the offline `fixture` run. The skill supports only the fixed four-criterion rubric and the four built-in perturbations. The skill's tests (`tests/test_skill_preflight.py`, `tests/test_skill_summarize_results.py`) run offline. The upload package for a marketplace is a ZIP of exactly the eight files in that folder; the ZIP is a build artifact and is not committed.
+**Limitations.** Only the offline `fixture` workflow has been exercised; the skill's checks and tests do not cover any custom adapter, and its preflight recognizes only `--evaluator fixture` (for an adapter, preflight checks the environment only and does not validate the adapter, which needs its own testing). The skill supports only the fixed four-criterion rubric and the four built-in perturbations. The skill's tests (`tests/test_skill_preflight.py`, `tests/test_skill_summarize_results.py`) run offline. The upload package for a marketplace is a ZIP of exactly the eight files in that folder; the ZIP is a build artifact and is not committed.
 
 ## Testing
 
@@ -294,13 +292,13 @@ pip install -e ".[dev]"
 python -m pytest
 ```
 
-The suite covers calibration validation and methodology, calibration compatibility and experiment metadata, the shared evaluator-output check, metric edge cases (float-noise ties, the ε boundary, empty and degenerate inputs, unachievable recall, duplicate records), perturbation tag validation, no-op detection, live-evaluator response parsing, the loader, the structure, validation, privacy and atomic writing of `results.json`, the Markdown and HTML reports (including golden reference reports under `tests/golden/`), reproducibility under a fixed seed, CLI input handling and error messages, and the agent skill's two helper scripts. It also passes with `python -m pytest -W error` and with `-W error::UserWarning`. Tests use synthetic scores, the fixture evaluator and stubbed evaluators, so no API key or network is needed. The live Claude call itself is not exercised. Credential-shaped strings in the tests are deliberately fake inputs that check that such values are rejected and never echoed.
+The suite covers calibration validation and methodology, calibration compatibility and experiment metadata, the shared evaluator-output check, metric edge cases (float-noise ties, the ε boundary, empty and degenerate inputs, unachievable recall, duplicate records), perturbation tag validation, no-op detection, the loader, the structure, validation, privacy and atomic writing of `results.json`, the Markdown and HTML reports (including golden reference reports under `tests/golden/`), reproducibility under a fixed seed, CLI input handling and error messages, and the agent skill's two helper scripts. It also passes with `python -m pytest -W error` and with `-W error::UserWarning`. Tests use synthetic scores, the fixture evaluator and stubbed evaluators, so no API key or network is needed. Credential-shaped strings in the tests are deliberately fake inputs that check that such values are rejected and never echoed.
 
 ## Limitations and future development
 
 ### Current limitations
 
-- **Live runs are not reproducible, and demo runs are only reproducible with a seed.** A `fixture` run with `--seed` repeats exactly. Without `--seed` a random seed is chosen (and printed), so consecutive runs differ. The live evaluator cannot be seeded at all. Treat demo output as a demonstration, not a benchmark.
+- **Demo runs are only reproducible with a seed.** A `fixture` run with `--seed` repeats exactly. Without `--seed` a random seed is chosen (and printed), so consecutive runs differ. An evaluator that cannot be seeded cannot be made repeatable. Treat demo output as a demonstration, not a benchmark.
 - **Small samples.** Demo mode has 12 answers, so 24 preserving and 24 meaning-changing variants. No confidence intervals are computed, so small differences are not statistically meaningful.
 - **Calibration CLI scope.** `calibrate` only uses the bundled demo answers (`--n-answers` selects how many); it has no `--answers` option. `run` computes or reuses a calibration for the answers it is given, and refuses a saved one that does not match; use `--recalibrate` to replace it.
 - **Late failure on an unwritable calibration path.** The CLI does not create the parent directory of `--calibration-path`. If that directory is missing or not writable, `run` reports a clean error, but only after the noise-floor experiment has already run. Create the directory first.
@@ -308,14 +306,14 @@ The suite covers calibration validation and methodology, calibration compatibili
 - **One variant per answer per perturbation.** Variants are identified by (reference answer id, perturbation name), and repeats are rejected. Multiple seeds of the same perturbation on one answer are not supported.
 - **No-op detection is text-based.** A variant counts as a no-op only if its text is identical to the original or the perturbation tagged it with `identity_fallback`. A trivial change (for example, extra whitespace) counts as a real change.
 - **Single target recall.** The 0.9 target is hard-coded, and all shipped meaning-changing perturbations expect a score *decrease*.
-- **Live evaluator.** `SuperKalamEvaluator` uses a Claude model set in code as a stand-in for a SuperKalam endpoint. It requires `ANTHROPIC_API_KEY` and makes real API calls. There is **no retry, back-off or rate-limit handling**: one API error, or one invalid response (for example an out-of-range score), ends the run with an error. A partial `results.json` (status `failed`) is written, but there are no reports and no way to resume.
+- **No retry for remote evaluators.** The harness does no retry, back-off or rate-limit handling: one evaluator error, or one invalid response (for example an out-of-range score), ends the run with an error. A partial `results.json` (status `failed`) is written, but there are no reports and no way to resume.
 - **Output.** `results.json`, the Markdown report and the HTML report. There is no CSV or other export, `results.json` is a summary that deliberately stores no answer text, and its checksum guards against accidental change, not tampering.
 
 ### Not implemented (ideas, not commitments)
 
 These are directions suggested by the limitations above. None exists in the code today.
 
-- Retry with back-off for the live evaluator, and resuming a failed run from its partial results.
+- Retry with back-off for remote evaluators, and resuming a failed run from its partial results.
 - Choosing perturbations from the CLI, and additional perturbation types.
 - A `calibrate` command that accepts `--answers` (today `run` calibrates on whatever answers it is given).
 - Support for several variants of one perturbation per answer.

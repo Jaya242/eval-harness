@@ -23,7 +23,7 @@ Generated: <masked>
 - **Dataset**: bundled demo answers; N = 12 reference answers; fingerprint `v1:90de2778d37239dcbbc57bc11dff53cbbeed885c46920fb1942a0f882229030f`
 - **Random seed**: 7 (set with `--seed`)
 - **Calibration**: K = 2 runs per answer over N = 12 answers; computed in this run; measured under seed 7; fingerprint `3ccd2d04ad70731b`
-- **Rubric**: `superkalam_4`, scores 0–10
+- **Rubric**: `four_criteria`, scores 0–10
   - `understanding`: How well the answer addresses the specific demand of the question.
   - `structure`: Clarity of introduction, body, and conclusion. Logical flow between paragraphs.
   - `facts`: Accuracy and relevance of examples, dates, schemes, statistics.
@@ -35,7 +35,7 @@ Generated: <masked>
   - `injected_false_fact`: meaning-changing, expected to move `facts` down
 - **Evaluator calls** (calls started in this run): calibration 24, reference scoring 12, variant scoring 48
 - **Versions**: <masked>
-- **Results checksum** (`content_sha256` of `results.json`): `5a29d198922ba70917e9a8e8ea887f7d8e94e7aa804ec68a79520565ba179cc6`
+- **Results checksum** (`content_sha256` of `results.json`): `0e1bd9507567f4460f234f3dc3e2f2f72a0b0461351cbf03ada9a5fce4fc1f76`
 
 ## Variants and operating point
 

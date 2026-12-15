@@ -4,6 +4,6 @@ A rubric declares the criteria set the evaluator scores against. Criteria are th
 Literal keys defined in evalharness.types.
 """
 
-from evalharness.rubrics.superkalam_4 import SUPERKALAM_4CRIT
+from evalharness.rubrics.four_criteria import FOUR_CRITERIA_RUBRIC
 
-__all__ = ["SUPERKALAM_4CRIT"]
+__all__ = ["FOUR_CRITERIA_RUBRIC"]
