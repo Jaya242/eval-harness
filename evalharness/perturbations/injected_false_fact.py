@@ -32,6 +32,11 @@ def _mutate_int(n: int) -> int:
 
 class InjectedFalseFact:
     name = "injected_false_fact"
+    # Declared once, here: results.py reads these without calling apply(), and
+    # apply() tags its output from them.
+    expected_effect = ExpectedEffect.MUTATE
+    target_criterion = "facts"
+    expected_direction = "down"
 
     def apply(self, answer: Answer, seed: int = 0) -> PerturbedAnswer:
         text = answer.text
@@ -40,9 +45,9 @@ class InjectedFalseFact:
         if mutated_text is None:
             return PerturbedAnswer(
                 perturbation_name=self.name,
-                expected_effect=ExpectedEffect.MUTATE,
-                target_criterion="facts",
-                expected_direction="down",
+                expected_effect=self.expected_effect,
+                target_criterion=self.target_criterion,
+                expected_direction=self.expected_direction,
                 reference_id=answer.id,
                 answer=Answer(
                     id=f"{answer.id}::{self.name}",
@@ -53,9 +58,9 @@ class InjectedFalseFact:
 
         return PerturbedAnswer(
             perturbation_name=self.name,
-            expected_effect=ExpectedEffect.MUTATE,
-            target_criterion="facts",
-            expected_direction="down",
+            expected_effect=self.expected_effect,
+            target_criterion=self.target_criterion,
+            expected_direction=self.expected_direction,
             reference_id=answer.id,
             answer=Answer(
                 id=f"{answer.id}::{self.name}",

@@ -5,9 +5,9 @@ line in the registry. No core code change.
 """
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
-from evalharness.types import Answer, EvalResult, PerturbedAnswer
+from evalharness.types import Answer, CriterionKey, EvalResult, ExpectedEffect, PerturbedAnswer
 
 
 @runtime_checkable
@@ -21,6 +21,11 @@ class Perturbation(Protocol):
     """
 
     name: str
+    # Declared on the class so they can be read without calling ``apply``; every
+    # PerturbedAnswer a perturbation returns must carry the same three values.
+    expected_effect: ExpectedEffect
+    target_criterion: CriterionKey | None
+    expected_direction: Literal["down", "up"] | None
 
     def apply(self, answer: Answer, seed: int = 0) -> PerturbedAnswer: ...
 

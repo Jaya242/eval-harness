@@ -18,9 +18,11 @@ These are the two failure modes surfaced in the failure taxonomy in the demo rep
 from __future__ import annotations
 
 import hashlib
+import math
 import random
 import re
 
+from evalharness.experiment import derive_seed, new_seed, sha256_json, validate_seed
 from evalharness.protocols import Evaluator
 from evalharness.rubrics import SUPERKALAM_4CRIT
 from evalharness.types import ALL_CRITERIA, Answer, CriterionScore, EvalResult
@@ -31,16 +33,21 @@ _DISCOURSE_MARKERS = {
     "because", "since", "thus", "in addition", "for instance", "for example",
 }
 _NOISE_SIGMA = 0.3
+# Bump whenever the scoring functions or noise model change: it is part of the
+# evaluator identity, so calibrations made with the old scorer stop being reused.
+# (tests/test_fixture_evaluator.py fails when the scorer source changes unbumped.)
+SCORER_VERSION = "1"
 
 
-def _seed_for_answer(answer_text: str, run_salt: int = 0) -> int:
-    """Per-call seed derived from answer text + a random salt.
+def _gauss(rng: random.Random) -> float:
+    """Standard normal draw via Box-Muller on ``random()``.
 
-    The salt varies each call so we get real per-call variance for noise-floor
-    calibration — not artificial determinism.
+    ``random.gauss`` is not guaranteed stable across Python versions; ``random()``
+    is, so noise stays reproducible.
     """
-    h = hashlib.md5(f"{answer_text}::{run_salt}".encode()).hexdigest()
-    return int(h[:8], 16)
+    u1 = 1.0 - rng.random()  # in (0, 1], keeps log() finite
+    u2 = rng.random()
+    return math.sqrt(-2.0 * math.log(u1)) * math.cos(2.0 * math.pi * u2)
 
 
 def _score_understanding(text: str) -> float:
@@ -128,10 +135,21 @@ def _score_depth(text: str) -> float:
 
 class FixtureEvaluator:
     name = "fixture"
+    seedable = True  # noise is a pure function of the seed
 
-    def __init__(self, run_salt: int | None = None) -> None:
-        # New random salt per instance so different calls produce different noise.
-        self._run_salt = run_salt if run_salt is not None else random.randint(0, 10**9)
+    def __init__(self, seed: int | None = None) -> None:
+        self.seed = validate_seed(seed) if seed is not None else new_seed()
+        # Calls so far per (answer id, text). Noise is a pure function of the seed,
+        # the answer and this count, so it never depends on what else was scored.
+        self._calls: dict[tuple[str, str], int] = {}
+
+    @property
+    def identity(self) -> dict[str, str]:
+        return {
+            "scorer_version": SCORER_VERSION,
+            "noise_sigma": repr(_NOISE_SIGMA),
+            "rubric_sha256": sha256_json(SUPERKALAM_4CRIT),
+        }
 
     def evaluate(self, answer: Answer) -> EvalResult:
         base_scores = {
@@ -140,11 +158,16 @@ class FixtureEvaluator:
             "facts": _score_facts(answer.text),
             "depth": _score_depth(answer.text),
         }
-        # Fresh salt per call so we get real between-call variance.
-        self._run_salt += 1
-        rng = random.Random(_seed_for_answer(answer.text, self._run_salt))
+        # Repeat calls on the same answer get fresh noise (real between-call variance).
+        key = (answer.id, answer.text)
+        call = self._calls.get(key, 0)
+        self._calls[key] = call + 1
+        text_digest = hashlib.sha256(answer.text.encode("utf-8")).hexdigest()
+        rng = random.Random(
+            derive_seed(self.seed, "fixture-noise", answer.id, text_digest, str(call))
+        )
         noisy = {
-            c: max(0.0, min(10.0, base_scores[c] + rng.gauss(0.0, _NOISE_SIGMA)))
+            c: max(0.0, min(10.0, base_scores[c] + _NOISE_SIGMA * _gauss(rng)))
             for c in ALL_CRITERIA
         }
         return EvalResult(

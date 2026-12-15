@@ -162,12 +162,14 @@ def test_malformed_evaluator_output_is_reported_with_answer_and_context(tmp_path
             full = FixtureEvaluator().evaluate(answer)
             return EvalResult(answer_id=answer.id, scores=full.scores[:3])
 
-    monkeypatch.setattr(cli, "get_evaluator", lambda name: Broken())
+    monkeypatch.setattr(cli, "get_evaluator", lambda name, seed=None: Broken())
     d = _answers_dir(tmp_path, rich=RICH)
     result, _ = _run(tmp_path, d)
     assert result.exit_code == 1
-    assert "Missing criteria" in result.output and "'rich'" in result.output
-    assert "run 1 of 2" in result.output  # failed during calibration, first run
+    # Where it failed is named; what the evaluator returned (and its message) is not.
+    assert "calibration failed (invalid_evaluator_output: InvalidEvaluatorOutput)" in " ".join(result.output.split())
+    assert "reference 'rich'" in result.output
+    assert "Missing criteria" not in result.output
     assert "Traceback" not in result.output
 
 
@@ -181,12 +183,14 @@ def test_evaluator_failure_while_scoring_variants_names_the_perturbation(tmp_pat
                 raise TimeoutError("api timeout")
             return super().evaluate(answer)
 
-    monkeypatch.setattr(cli, "get_evaluator", lambda name: FailsOnVariants())
+    monkeypatch.setattr(cli, "get_evaluator", lambda name, seed=None: FailsOnVariants())
     d = _answers_dir(tmp_path, rich=RICH)
     result, _ = _run(tmp_path, d)
     assert result.exit_code == 1
-    assert "failed for answer 'rich::" in result.output
-    assert "perturbation" in result.output and "TimeoutError" in result.output
+    out = " ".join(result.output.split())
+    assert "Experiment failed during variant_scoring (evaluator_raised: TimeoutError)" in out
+    assert "reference 'rich', perturbation '" in out
+    assert "api timeout" not in out
 
 
 def test_cli_summary_shows_counts_and_tp_fp_fn(tmp_path):

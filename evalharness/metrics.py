@@ -189,7 +189,7 @@ def invariance_rate(
     )
 
 
-def _regression_signal(r: PerturbationResult) -> float:
+def regression_signal(r: PerturbationResult) -> float:
     """Positive value = evidence of a regression on the expected criterion in the
     expected direction. Larger = stronger evidence.
 
@@ -211,6 +211,10 @@ def _regression_signal(r: PerturbationResult) -> float:
         return round(max(0.0, signal), _SIGNAL_DECIMALS)
     # preserving: signal = magnitude of the largest drop on any criterion.
     return round(max(0.0, max(-d for d in r.deltas().values())), _SIGNAL_DECIMALS)
+
+
+# Historical private name, kept so existing imports keep working.
+_regression_signal = regression_signal
 
 
 def regression_precision_at_recall(

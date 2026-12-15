@@ -37,6 +37,11 @@ def _has_marker(sentence: str) -> bool:
 
 class DroppedClause:
     name = "dropped_clause"
+    # Declared once, here: results.py reads these without calling apply(), and
+    # apply() tags its output from them.
+    expected_effect = ExpectedEffect.MUTATE
+    target_criterion = "depth"
+    expected_direction = "down"
 
     def apply(self, answer: Answer, seed: int = 0) -> PerturbedAnswer:
         sentences = _split_sentences(answer.text)
@@ -56,9 +61,9 @@ class DroppedClause:
 
         return PerturbedAnswer(
             perturbation_name=self.name,
-            expected_effect=ExpectedEffect.MUTATE,
-            target_criterion="depth",
-            expected_direction="down",
+            expected_effect=self.expected_effect,
+            target_criterion=self.target_criterion,
+            expected_direction=self.expected_direction,
             reference_id=answer.id,
             answer=Answer(
                 id=f"{answer.id}::{self.name}",
@@ -77,9 +82,9 @@ class DroppedClause:
         """
         return PerturbedAnswer(
             perturbation_name=self.name,
-            expected_effect=ExpectedEffect.MUTATE,
-            target_criterion="depth",
-            expected_direction="down",
+            expected_effect=self.expected_effect,
+            target_criterion=self.target_criterion,
+            expected_direction=self.expected_direction,
             reference_id=answer.id,
             answer=Answer(
                 id=f"{answer.id}::{self.name}",
