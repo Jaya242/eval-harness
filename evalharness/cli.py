@@ -248,7 +248,7 @@ def _echo_calibration(cal: Calibration) -> None:
 @app.command()
 @_handle_errors
 def calibrate(
-    evaluator: str = typer.Option("fixture", help="Evaluator name (fixture / superkalam)."),
+    evaluator: str = typer.Option("fixture", help="Evaluator name (fixture)."),
     demo: bool = typer.Option(False, "--demo", help="Use bundled demo fixtures (implies evaluator=fixture)."),
     out: Path = typer.Option(Path("./calibration.json"), help="Where to persist the calibration."),
     k_runs: int = typer.Option(DEFAULT_K_RUNS, min=2, help="Runs per reference answer (default 5, minimum 2)."),

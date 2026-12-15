@@ -5,7 +5,7 @@ a controlled delta (year: ±3, percentage: ±15pp, integer: multiply by 2). This
 plausible-sounding but factually wrong claim — exactly the kind of hallucination
 UPSC evaluators must catch.
 
-Targets `facts` on the SuperKalam rubric.
+Targets `facts` on the four-criterion rubric.
 """
 from __future__ import annotations
 

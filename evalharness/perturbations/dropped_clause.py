@@ -2,7 +2,7 @@
 
 This is the exact silent-drop failure mode observed in machine translation
 pipelines under length pressure: the answer's structure is preserved but a
-subordinate clause carrying analytical depth vanishes. On the SuperKalam 4-crit
+subordinate clause carrying analytical depth vanishes. On the four-criterion
 rubric, this should show up primarily as a drop in `depth`.
 
 We detect subordinate clauses conservatively: sentences containing one of a small

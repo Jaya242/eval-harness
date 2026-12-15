@@ -9,7 +9,7 @@ Exit codes, what the messages mean, and the safe next step. General rules: run a
 | Exit | Meaning |
 |---|---|
 | 0 | The command finished. For `run`, still check the summarizer and the three artifacts. |
-| 1 | A handled failure: bad path or input, incompatible calibration, missing key, unknown evaluator, or a failed experiment. The message is one line, with no traceback. |
+| 1 | A handled failure: bad path or input, incompatible calibration, unknown evaluator, or a failed experiment. The message is one line, with no traceback. |
 | 2 | Usage error: an invalid option value (for example `--k-runs 1`) or an unknown command or option. |
 
 **`scripts/preflight.py`**: 0 no FAIL found (not a guarantee; read every WARN), 1 at least one FAIL, 2 usage error.
@@ -34,12 +34,12 @@ For exits 3 to 6 the summarizer prints no results. Symlink rules: a symlink anyw
 |---|---|---|
 | `evalharness: command not found` | The executable is not on `PATH` (it may be in the environment's `bin`) | Use `<python> -m evalharness ...` with the interpreter preflight reported |
 | Preflight FAIL: `evalharness is not installed` or summarizer exit 6 | Wrong interpreter or not installed | Ask the user; propose a named environment and the exact install command; wait for approval |
-| `Error: [Errno 2] No such file or directory: ...` mentioning a temp file next to the calibration path, **after** the calibration table | The calibration file's **parent directory did not exist**. The CLI only finds out when saving, after the whole calibration was computed (paid calls for a live evaluator) | Create the directory *before* running; preflight FAILs on it. Nothing else was written (the report directory was not created either) |
+| `Error: [Errno 2] No such file or directory: ...` mentioning a temp file next to the calibration path, **after** the calibration table | The calibration file's **parent directory did not exist**. The CLI only finds out when saving, after the whole calibration was computed (paid calls, for a remote evaluator) | Create the directory *before* running; preflight FAILs on it. Nothing else was written (the report directory was not created either) |
 | `Calibration is incompatible with this run:` followed by `calibration has X, this run has Y` lines | The file does not match the evaluator, K, N, answers, criteria or seed. The file was not modified | Do not pass `--recalibrate`. Ask the user: use a new directory, match K and answers, or approve replacement |
 | `Calibration file ... already exists and was not modified` | (`calibrate` command) the file exists | Ask; `--recalibrate` replaces it |
 | `'...results.json' already exists and is not a results file written by this version of EvalHarness, so it was not modified` | The report directory holds a file of that name that is not a results file | Nothing was run or written. Choose another `--report` directory; do not delete it |
 | `Answer directory not found` / `No .txt files found` / `is not valid UTF-8` / `is empty` | An answers problem, reported only after the run started | Fix or ask for the input; preflight checks these first |
-| `SuperKalamEvaluator requires ANTHROPIC_API_KEY` | The key variable is not set. A set variable still does not prove the key works | Ask the user to configure it; never ask them to paste it; do not fall back to `--demo` and present it as a live audit |
+| `Unknown evaluator: NAME. Registered: 'fixture' (demo).` | Only `fixture` is bundled; any other name needs an adapter added to the checkout | See "Custom evaluator adapters" in the configuration guide; do not fall back to `--demo` and present it as an audit of the user's evaluator |
 | `Error: unexpected <Type>. Exception details are withheld` | An unexpected failure; details are hidden on purpose because they can contain model output or credentials | Report the type only |
 | `Experiment failed during <stage> (<category>: <Type>) ...; k of n variants were scored` | The run failed after the experiment started. Stages: `reference_scoring`, `perturbation_apply`, `variant_scoring`. Categories: `evaluator_raised`, `invalid_evaluator_output`, `perturbation_failed`, `unexpected_error`. Messages are never stored, so the cause is not readable | A partial `results.json` (status `failed`) is written and **no reports**. Run the summarizer (exit 1), report the error record, ask before any rerun |
 | `Previous completed results kept; partial results not saved.` | The run failed, but the report directory already held a **completed** `results.json`, which a failed run never replaces | **That `results.json` is an older run.** The summarizer would exit 0 on it. Rely on the CLI exit code (1) and the "Generated" time, and use a fresh directory per run |

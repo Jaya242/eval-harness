@@ -58,7 +58,7 @@ MORE_UNSAFE = [
     "file:///Users/jane/x", "s3:bucket/key", "gs:bucket", "mailto:jane", "etc/shadow",
     "var/lib/x", "tmp/x", "certs/server.pem", "keys/private.key", "a/.env", "a/.aws/credentials",
     "D:\\models", "d:/models", "localhost:8000", "host:80", "user:pass", "jane:2fa:hunter2",
-    "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "MY_SECRET", "DB_PASSWORD",
+    "OPENAI_API_KEY", "EVAL_JUDGE_API_KEY", "MY_SECRET", "DB_PASSWORD",
     "AbCdEfGhIjKlMnOpQrStUvW1/YzAbCdEfGhIjKlM2",
 ]
 

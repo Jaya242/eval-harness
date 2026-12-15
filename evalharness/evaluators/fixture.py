@@ -24,7 +24,7 @@ import re
 
 from evalharness.experiment import derive_seed, new_seed, sha256_json, validate_seed
 from evalharness.protocols import Evaluator
-from evalharness.rubrics import SUPERKALAM_4CRIT
+from evalharness.rubrics import FOUR_CRITERIA_RUBRIC
 from evalharness.types import ALL_CRITERIA, Answer, CriterionScore, EvalResult
 
 _DISCOURSE_MARKERS = {
@@ -148,7 +148,7 @@ class FixtureEvaluator:
         return {
             "scorer_version": SCORER_VERSION,
             "noise_sigma": repr(_NOISE_SIGMA),
-            "rubric_sha256": sha256_json(SUPERKALAM_4CRIT),
+            "rubric_sha256": sha256_json(FOUR_CRITERIA_RUBRIC),
         }
 
     def evaluate(self, answer: Answer) -> EvalResult:
@@ -176,7 +176,7 @@ class FixtureEvaluator:
                 CriterionScore(
                     criterion=c,
                     score=round(noisy[c], 2),
-                    rationale=SUPERKALAM_4CRIT[c],
+                    rationale=FOUR_CRITERIA_RUBRIC[c],
                 )
                 for c in ALL_CRITERIA
             ),

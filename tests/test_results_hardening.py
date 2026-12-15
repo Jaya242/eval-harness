@@ -75,12 +75,12 @@ def test_non_dict_or_non_str_identity_rejected():
 
 def test_builtin_identities_are_valid():
     assert evaluator_identity(get_evaluator("fixture", seed=1))
-    live = type("Live", (), {"name": "superkalam", "identity": {
-        "model": "claude-sonnet-4-6", "prompt_sha256": "a" * 64, "rubric_sha256": "b" * 64,
+    remote = type("Remote", (), {"name": "remote-style", "identity": {
+        "model": "model-a", "prompt_sha256": "a" * 64, "rubric_sha256": "b" * 64,
         "max_tokens": "200", "temperature": "api-default",
     }})()
-    assert evaluator_identity(live) == live.identity
-    for name in ("fixture", "superkalam", "my-eval_2.1"):
+    assert evaluator_identity(remote) == remote.identity
+    for name in ("fixture", "remote-style", "my-eval_2.1"):
         assert check_evaluator_name(name) == name
 
 

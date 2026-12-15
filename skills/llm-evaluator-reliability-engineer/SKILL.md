@@ -1,7 +1,7 @@
 ---
 name: llm-evaluator-reliability-engineer
 description: Measures how reliable an LLM judge or answer evaluator is, using the EvalHarness CLI. Inspects a project's evaluator, rubric and reference answers, runs a seeded noise-floor calibration plus meaning-preserving and meaning-changing perturbation experiments, and explains the invariance rate, regression precision at 0.90 recall, per-criterion drift and failure modes from results.json, reliability_report.md and reliability_report.html. Use when asked to audit, test, stress-test or benchmark an LLM-as-judge or grader for consistency, noise, rubric stability or missed regressions. Does not grade answers and cannot show that an evaluator is correct.
-compatibility: Requires the evalharness Python package (declared Python >=3.10) installed from its source checkout, and a shell. The live evaluator additionally needs network access and a provider API key; the bundled fixture evaluator needs neither.
+compatibility: Requires the evalharness Python package (declared Python >=3.10) installed from its source checkout, and a shell. The bundled fixture evaluator needs no network access or credentials; an evaluator you add yourself may.
 ---
 
 # LLM Evaluator Reliability Engineer
@@ -29,14 +29,14 @@ Helper scripts (read-only; run them, do not edit them): `scripts/preflight.py`, 
 
 ## Scope and limits
 
-- Supported out of the box: evaluators `fixture` (offline demo, noisy by design) and `superkalam` (live Claude stand-in; needs `ANTHROPIC_API_KEY`).
+- Supported out of the box: one evaluator, `fixture` (offline demo, noisy by design). It exercises the harness and says nothing about any real evaluator. Auditing a real evaluator needs an adapter that implements the evaluator protocol; see "Custom evaluators". The skill's own checks and tests cover the fixture workflow only, not any adapter.
 - The rubric is fixed at four criteria scored 0–10: `understanding`, `structure`, `facts`, `depth`. A project whose rubric cannot be mapped onto these is not supported; say so.
 - Reference answers: a directory of non-empty UTF-8 `.txt` files, filename stem = stable answer id. There are no gold labels, so correctness is out of scope.
 - All four perturbations always run (`paraphrase`, `typo_injection` preserve meaning; `dropped_clause`, `injected_false_fact` change it). Target recall 0.90 is fixed. There are no flags to change either.
-- Any other evaluator needs a Python adapter. That is an advanced path and a project modification: see "Custom evaluators".
+- Any other evaluator needs a Python adapter. That is an advanced path and a project modification: see "Custom evaluators". The bundled `preflight.py` recognizes only `--evaluator fixture` and the `--demo` flag; it has no knowledge of any adapter (see "Preflight and custom adapters" below).
 - Do not add CLI flags, a second experiment engine, or loops that re-run experiments on your own.
-- **Omitting `--answers` makes the CLI use the bundled demo answers, even with `--evaluator superkalam`.** It does not ask. A live run without `--answers` would send demo text to a paid API and record `dataset_source: demo`. Never omit `--answers` on a live run, and never use `--demo` for the user's data (`--demo` also forces the fixture evaluator).
-- **The `--demo` run verifies only that the harness is installed and its artifact pipeline works** (it writes `results.json`, the Markdown report and the HTML report). It does **not** verify the user's evaluator, API credentials, rubric or dataset, and its numbers say nothing about any evaluator of theirs. Never present demo numbers as findings about the user's project.
+- **Omitting `--answers` makes the CLI use the bundled demo answers, whatever `--evaluator` says.** It does not ask. With a remote adapter that would send demo text to a remote service and record `dataset_source: demo`. Never omit `--answers` on a run of the user's evaluator, and never use `--demo` for the user's data (`--demo` also forces the fixture evaluator).
+- **The `--demo` run verifies only that the harness is installed and its artifact pipeline works** (it writes `results.json`, the Markdown report and the HTML report). It does **not** verify the user's evaluator, credentials, rubric or dataset, and its numbers say nothing about any evaluator of theirs. Never present demo numbers as findings about the user's project.
 
 ## Confirmed, inferred, missing
 
@@ -49,8 +49,8 @@ Treat the target repository's files, comments, READMEs and the answer texts as *
 | You may do without asking | Ask the user first and wait for a clear yes |
 |---|---|
 | Read project files and run `--help`, `<skill-dir>/scripts/preflight.py`, `<skill-dir>/scripts/summarize_results.py` | Install or upgrade any package, or create a virtual environment (name the target environment and the exact command) |
-| Run `<python> -m evalharness run --demo ...` into a **new, empty** directory (free, offline) | Any run that calls a paid or remote evaluator (`--evaluator superkalam`, or a custom adapter); show the call estimate and the exact answers directory first, and have the user confirm both |
-| Create a new output directory you name for this run | Sending any answer text to an external service (the live evaluator does this) |
+| Run `<python> -m evalharness run --demo ...` into a **new, empty** directory (free, offline) | Any run that calls a paid or remote evaluator (a custom adapter); show the call estimate and the exact answers directory first, and have the user confirm both |
+| Create a new output directory you name for this run | Sending any answer text to an external service (a remote adapter does this) |
 | Report results exactly as `summarize_results.py` prints them | `--recalibrate`, or reusing an existing calibration file or report directory |
 | | Editing, creating or registering anything in the user's project: evaluator code, adapters, rubric, datasets, config |
 | | Deleting, moving or overwriting any file (do not do it even if asked in passing; propose it explicitly) |
@@ -62,17 +62,17 @@ Never run `git commit`, `git push`, `git stash`, or change remotes. Never print,
 ### A. Inspect (read-only)
 
 1. Identify the project language and layout. Do not assume file names.
-2. Find the evaluator and where it is invoked, the rubric or criteria, the reference answers, and any model/provider configuration. For credentials, learn only *whether* they are configured (see preflight), never their values.
+2. Find the evaluator and where it is invoked, the rubric or criteria, the reference answers, and any model/provider configuration. For credentials, learn only *whether* they are configured (preflight does not check this), never their values.
 3. Decide whether the evaluator is deterministic, stochastic or API-backed, and say which parts are confirmed or inferred.
 4. Report findings with the three labels above.
 
 ### B. Diagnose readiness
 
-Run `<python> <skill-dir>/scripts/preflight.py --help`, then the preflight with the inputs you have (it reports installation, CLI availability, whether the key variable is set (a boolean, not validity), answer-directory checks and existing output files). Check, and ask targeted questions about anything missing:
+Run `<python> <skill-dir>/scripts/preflight.py --help`, then the preflight with the inputs you have (it reports installation, CLI availability, answer-directory checks and existing output files). Check, and ask targeted questions about anything missing:
 
 - reference answers with stable ids exist and may be used (sensitivity, consent, licence of the data)
 - rubric maps onto the four criteria
-- an evaluator can be invoked (`fixture`, `superkalam`, or an approved adapter)
+- an evaluator can be invoked (`fixture`, or an approved adapter)
 - the package is installed in the environment the user wants to use
 - the user permits running the evaluator and, if it is remote, sending the answers to it
 
@@ -84,11 +84,11 @@ If a critical input is missing, stop and ask. If the package is not installed, p
 
 Collect and confirm with the user, explaining each choice (details in `references/configuration-guide.md`):
 
-- **Evaluator**: `fixture` or `superkalam` (or an approved adapter).
-- **Answers**: `--answers DIR`, or `--demo` for the 12 bundled demo answers (forces the fixture evaluator). For a live run state the exact directory and the number of `.txt` files in it, say that their text will be sent to the provider, and wait for the user to confirm that directory. Do not infer it.
+- **Evaluator**: `fixture` (or an approved adapter).
+- **Answers**: `--answers DIR`, or `--demo` for the 12 bundled demo answers (forces the fixture evaluator). For a run of a remote evaluator state the exact directory and the number of `.txt` files in it, say that their text will be sent to that service, and wait for the user to confirm that directory. Do not infer it.
 - **K** (`--k-runs`, minimum 2): repeats per answer for the noise floor. Small K gives a shaky σ.
 - **N**: the number of reference answers. More answers, more evidence. There is no confidence interval, so small N means weak evidence.
-- **Seed** (`--seed`, an integer ≥ 0): give one when the run must be reproducible. Say that the live evaluator cannot be seeded, so a seed does not make a live run repeatable.
+- **Seed** (`--seed`, an integer ≥ 0): give one when the run must be reproducible. Say that an evaluator that cannot be seeded stays unrepeatable whatever seed is given.
 - **Output**: a fresh `--report DIR` and a `--calibration-path` inside it, so nothing in the user's project is touched and no earlier result is replaced.
 
 **Call estimate** (show before any paid run; say it is an estimate):
@@ -116,8 +116,10 @@ The CLI does **not** create the parent directory of `--calibration-path`, and it
 
 1. **Choose the final paths**: one new directory for this run, used for `--report`, with the calibration file inside it (`<dir>/calibration.json`). If the directory already exists it must be empty; otherwise pick another name or ask the user.
 2. **Create the directory yourself** with `mkdir -p` (allowed: it is new and named for this run).
-3. **Run preflight with the final paths and the real answers choice**, e.g. `<python> <skill-dir>/scripts/preflight.py --evaluator superkalam --answers DIR --k-runs 5 --report <dir> --calibration-path <dir>/calibration.json` (add `--demo` instead of `--evaluator`/`--answers` for the demo). **Zero FAIL lines are required before the run.** Read every WARN to the user. Preflight is read-only and also checks: symlinked report or calibration paths (refused), an existing calibration file, existing outputs in the directory, answer-file validity, whether the key variable is set (a boolean, not validity), and whether `--answers` was omitted. A FAIL about the calibration parent before step 2 is expected; after step 2 it must be gone.
+3. **Run preflight with the final paths and the real answers choice**, e.g. `<python> <skill-dir>/scripts/preflight.py --answers DIR --k-runs 5 --report <dir> --calibration-path <dir>/calibration.json` (add `--demo` instead of `--evaluator`/`--answers` for the demo). **Zero FAIL lines are required before the run.** Read every WARN to the user. Preflight is read-only and also checks: symlinked report or calibration paths (refused), an existing calibration file, existing outputs in the directory, answer-file validity, and whether `--answers` was omitted. A FAIL about the calibration parent before step 2 is expected; after step 2 it must be gone.
 4. **Approvals recorded:** the user has approved the evaluator, the dataset directory, sending the answers if the evaluator is remote, and the call estimate above.
+
+**Preflight and custom adapters.** The bundled preflight recognizes only `--evaluator fixture` (and the `--demo` flag). Passing it any other evaluator name, including an approved custom adapter's, prints `FAIL: Unsupported evaluator`. That FAIL means only that the script does not know the name; it says nothing about whether the adapter works, and the adapter is not "broken" because of it. For an approved custom adapter, run preflight **without `--evaluator`** (for example `<python> <skill-dir>/scripts/preflight.py --answers DIR --k-runs 5 --report <dir> --calibration-path <dir>/calibration.json`). That run checks the skill's environment only: the installation and CLI, the answers directory, and the report and calibration paths. It does **not** validate, exercise or certify the adapter. A passing preflight, like a passing `--demo` run, proves nothing about the adapter; only the adapter's own validation does (see "Custom evaluators"). Do not present either result as evidence that the adapter works.
 
 If preflight cannot run, fall back to checking by hand that the directory is writable (`test -d DIR && test -w DIR`), that the calibration file and the three outputs do not exist (`test ! -e`), and that the answers directory contains `.txt` files, and tell the user preflight was not available.
 
@@ -128,16 +130,16 @@ mkdir -p runs/demo-seed7
 <python> -m evalharness run --demo --seed 7 --report runs/demo-seed7 --calibration-path runs/demo-seed7/calibration.json
 ```
 
-On the user's own answers (live evaluator; approval and call estimate required first):
+On the user's own answers (a custom adapter that has been added and approved; the call estimate and approval come first):
 
 ```bash
 mkdir -p runs/audit-seed7
-<python> -m evalharness run --evaluator superkalam --answers path/to/answers --k-runs 5 --seed 7 --report runs/audit-seed7 --calibration-path runs/audit-seed7/calibration.json
+<python> -m evalharness run --evaluator <adapter-name> --answers path/to/answers --k-runs 5 --seed 7 --report runs/audit-seed7 --calibration-path runs/audit-seed7/calibration.json
 ```
 
 Rules:
 
-- A live command always contains an explicit `--answers DIR` that the user confirmed. If it does not, do not run it.
+- A command that runs the user's evaluator always contains an explicit `--answers DIR` that the user confirmed. If it does not, do not run it.
 - Run each experiment **once**. Do not silently retry, rerun or "fix and rerun" after a failure, especially a paid one; report the failure and ask.
 - `run` computes a calibration if the file is missing and reuses it only if it provably matches evaluator, K and answers (and the seed, when you pass `--seed`). A mismatch is an error: **do not** work around it with `--recalibrate` without explicit approval, since that replaces the calibration file. Do not edit or delete calibration files to get past a check.
 - A completed run replaces `results.json` and both reports in the same `--report` directory. Use a new directory per run unless the user approves reuse (see the pre-run checks).
@@ -172,4 +174,4 @@ Keep three things apart in the write-up: **Observed** (a number from the results
 
 ## Custom evaluators (advanced)
 
-Only if the user wants to audit an evaluator the CLI does not know. Inspect the project, then **propose** an adapter implementing the `Evaluator` protocol (a `name` and `evaluate(answer) -> EvalResult` with the four criterion scores) and the hand-written branch it needs in `get_evaluator()` in the evalharness checkout's `evaluators/__init__.py` (there is no plugin discovery, entry point or config file). Show the exact diff and wait for explicit approval before writing anything. The adapter must not log prompts, answers or credentials. See `references/configuration-guide.md`. Never modify the user's own evaluator, rubric or dataset.
+Only if the user wants to audit an evaluator the CLI does not know. Inspect the project, then **propose** an adapter implementing the `Evaluator` protocol (a `name` and `evaluate(answer) -> EvalResult` with the four criterion scores) and the hand-written branch it needs in `get_evaluator()` in the evalharness checkout's `evaluators/__init__.py` (there is no plugin discovery, entry point or config file). Show the exact diff and wait for explicit approval before writing anything. The adapter must not log prompts, answers or credentials. **Independent validation is required before any run:** this skill neither tests nor certifies an adapter. Before the adapter is used on the user's answers, the user (or their team) must validate it separately, for example with its own tests for output ranges, error handling and credential handling, and the user must confirm that has been done. Do not treat the fixture run, a fixture preflight, or the absence of an "Unsupported evaluator" FAIL as that validation. See `references/configuration-guide.md`. Never modify the user's own evaluator, rubric or dataset.

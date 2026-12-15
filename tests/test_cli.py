@@ -142,13 +142,6 @@ def test_unknown_evaluator_is_a_clean_error(tmp_path):
     assert "Traceback" not in result.output
 
 
-def test_live_evaluator_without_key_is_a_clean_error(tmp_path, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    d = _answers_dir(tmp_path, rich=RICH)
-    result, _ = _run(tmp_path, d, "--evaluator", "superkalam")
-    assert result.exit_code == 1 and "ANTHROPIC_API_KEY" in result.output
-
-
 def test_malformed_evaluator_output_is_reported_with_answer_and_context(tmp_path, monkeypatch):
     """A custom evaluator dropping a criterion must fail cleanly and say where."""
     from evalharness import cli

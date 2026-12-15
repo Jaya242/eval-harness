@@ -23,7 +23,7 @@ For each reference answer and criterion, the sample standard deviation (`statist
 
 - σ comes from K runs. Small K gives a noisy σ; the results do not say how noisy.
 - If every ε is 0 (the warning `all_epsilon_zero`), the evaluator returned identical scores on repeats. Then *any* change counts as drift. That is not evidence of a perfectly stable evaluator: the evaluator may be deterministic, or K may be too small to show variation.
-- The live evaluator is calibrated with its own API calls; its σ describes that model, prompt and day, not a guarantee.
+- σ describes the evaluator as it behaved during the K calibration runs (for a remote evaluator: that model, prompt and day), not a guarantee.
 
 ## Invariance rate (preserving perturbations)
 
@@ -61,5 +61,5 @@ For a preserving perturbation: the share within ε. For a mutating perturbation:
 
 - They describe **consistency and sensitivity on this answer set and these four perturbations**. They say nothing about whether an evaluator's grades are correct: an evaluator can be consistently wrong, and there are no gold labels.
 - The rates are proportions of N. **No confidence intervals, p-values or pass/fail thresholds are computed** and you must not invent them.
-- One run is one data point: for a live evaluator another run may differ, and a fixed seed does not change that.
+- One run is one data point: for an evaluator that is not seedable another run may differ, and a fixed seed does not change that.
 - The `fixture` evaluator is simulated, noisy by design and imperfect on purpose. Its numbers verify the pipeline, not any real evaluator, and must never be presented as findings about the user's evaluator.

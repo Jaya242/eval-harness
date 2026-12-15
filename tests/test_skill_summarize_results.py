@@ -1298,7 +1298,7 @@ def test_the_script_does_not_explicitly_read_the_environment(tmp_path):
 
 def test_credentials_in_the_environment_never_appear(completed, tmp_path):
     path = write(tmp_path, completed.to_json())
-    env = {**os.environ, "ANTHROPIC_API_KEY": CANARY, "API_TOKEN": CANARY}
+    env = {**os.environ, "EVAL_JUDGE_API_KEY": CANARY, "API_TOKEN": CANARY}
     done = run_script(path, cwd=tmp_path, env=env)
     assert done.returncode == 0 and CANARY not in done.stdout + done.stderr
 
