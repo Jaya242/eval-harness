@@ -8,10 +8,7 @@ not "ready to run" and not "the run will succeed": read every WARN.
 
 Read-only by construction: it never creates, modifies, deletes or overwrites a file or
 directory, installs nothing, makes no network or evaluator call, and never reads, prints,
-logs or transmits the value of ``ANTHROPIC_API_KEY``: it reports only whether the variable
-is set. A set variable does not establish that the key is valid or authorized: only a successful
-live SuperKalam request can show that the credential works, and a fixture or demo run does not.
-Standard library only. Child Python processes it starts (to read package metadata and
+logs or transmits the value of any environment variable. Standard library only. Child Python processes it starts (to read package metadata and
 ``--help`` output) run isolated (``-I``, so the current directory is never imported and
 ``PYTHONPATH`` is ignored) with bytecode writing off and credential-like environment
 variables removed.
@@ -27,7 +24,7 @@ Usage examples (``<skill-dir>`` is the directory that contains SKILL.md):
   python <skill-dir>/scripts/preflight.py --demo --report runs/demo-seed7 \\
       --calibration-path runs/demo-seed7/calibration.json
 
-  python <skill-dir>/scripts/preflight.py --evaluator superkalam --answers path/to/answers \\
+  python <skill-dir>/scripts/preflight.py --answers path/to/answers \\
       --k-runs 5 --report runs/audit-seed7 --calibration-path runs/audit-seed7/calibration.json
 """
 from __future__ import annotations
@@ -41,8 +38,7 @@ import sys
 from pathlib import Path
 
 MIN_PYTHON = (3, 10)  # the declared minimum (requires-python); not a statement of what was tested
-SUPPORTED_EVALUATORS = ("fixture", "superkalam")
-KEY_VAR = "ANTHROPIC_API_KEY"
+SUPPORTED_EVALUATORS = ("fixture",)
 DEFAULT_K = 5  # the CLI default for --k-runs
 DEFAULT_REPORT = "out"  # CLI defaults, used only to warn about them
 DEFAULT_CALIBRATION = "calibration.json"
@@ -52,7 +48,7 @@ RUN_FLAGS = ("--evaluator", "--demo", "--answers", "--report", "--calibration-pa
 CALIBRATE_FLAGS = ("--evaluator", "--demo", "--out", "--k-runs", "--n-answers", "--seed",
                    "--recalibrate")
 MAX_CHECKED_BYTES = 8 * 1024 * 1024  # an answer file larger than this is not decoded
-_SENSITIVE = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH|ANTHROPIC", re.IGNORECASE)
+_SENSITIVE = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH", re.IGNORECASE)
 
 PASS, WARN, FAIL, INFO = "PASS", "WARN", "FAIL", "INFO"
 Finding = tuple  # (level, message)
@@ -146,22 +142,8 @@ def check_evaluator(name: str, demo: bool) -> list[Finding]:
         return [(FAIL, f"Unsupported evaluator {_show(name)}; supported: "
                        f"{', '.join(SUPPORTED_EVALUATORS)}. Auditing any other evaluator needs a Python "
                        "adapter, which is a change to a project and needs the user's explicit approval.")]
-    if name == "fixture":
-        findings.append((PASS, "Evaluator `fixture`: offline, no API key, no remote calls. A fixture run "
-                               "checks the harness only, not the user's evaluator, credentials or rubric."))
-        return findings
-    findings.append((WARN, "Evaluator `superkalam` is live: it makes paid API calls and sends answer text "
-                           "to a remote service. Needs the user's approval and a call estimate first."))
-    # Presence only: the value is never read. (An empty value would be rejected by the CLI when it
-    # starts, before any evaluator call; preflight cannot tell and does not look.)
-    if KEY_VAR in os.environ:
-        findings.append((PASS, f"{KEY_VAR} is set. Only its presence was checked: the value was not read "
-                               "or shown. A set variable does not establish that the key is valid or "
-                               "authorized; only a successful live SuperKalam request can show that the "
-                               "credential works, and a fixture or demo run does not validate it."))
-    else:
-        findings.append((FAIL, f"{KEY_VAR} is not set. Ask the user to configure it; never ask them to "
-                               "paste the value into the chat."))
+    findings.append((PASS, "Evaluator `fixture`: offline, no credentials, no remote calls. A fixture run "
+                           "checks the harness only, not the user's evaluator or rubric."))
     return findings
 
 
@@ -218,10 +200,8 @@ def check_answers(answers: str | None, demo: bool, evaluator: str) -> tuple[list
         return findings, n
     if answers is None:
         level = WARN
-        extra = (" With `--evaluator superkalam` this sends the demo answers to the remote service."
-                 if evaluator == "superkalam" else "")
         return [(level, "No --answers given: the CLI will use the bundled demo answers, not the user's "
-                        "data." + extra)], None
+                        "data.")], None
     d = Path(answers)
     if not d.exists():
         return [(FAIL, f"Answers directory {_show(answers)} does not exist.")], None
@@ -347,7 +327,7 @@ def check_calibration(path: str | None) -> list[Finding]:
     parent = p.parent
     if not parent.exists():
         return findings + [(FAIL, f"The parent directory of the calibration path ({_show(parent)}) does not "
-                                  "exist. The CLI would run the whole calibration (paid calls, for a live "
+                                  "exist. The CLI would run the whole calibration (costly for a remote "
                                   "evaluator) and only then fail to save it. Create the directory first.")]
     if not parent.is_dir() or not os.access(parent, os.W_OK | os.X_OK):
         return findings + [(FAIL, f"The parent of the calibration path ({_show(parent)}) is not a writable "
@@ -387,7 +367,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Exit codes: 0 no failed check, 1 at least one FAIL, 2 usage error.")
-    parser.add_argument("--evaluator", default="fixture", help="fixture or superkalam (default: fixture)")
+    parser.add_argument("--evaluator", default="fixture", help="evaluator name; only fixture is bundled (default: fixture)")
     parser.add_argument("--demo", action="store_true", help="plan a run with the bundled demo answers")
     parser.add_argument("--answers", help="directory of .txt reference answers")
     parser.add_argument("--report", help="directory the run would write its three outputs into")

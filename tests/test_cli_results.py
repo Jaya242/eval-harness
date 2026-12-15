@@ -568,12 +568,12 @@ def test_a_failed_partial_write_still_reports_the_original_error(paths, scripted
 # --- privacy -----------------------------------------------------------------------------------------------------
 
 def test_no_text_paths_environment_or_credentials_in_the_file(paths, tmp_path, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-canary-0123456789")
+    monkeypatch.setenv("EVAL_JUDGE_API_KEY", "canary-key-0123456789")
     monkeypatch.setenv("CANARY_ENV", "canary-env-value-777")
     answers = make_dataset(tmp_path)
     run_cmd(paths, "--seed", "11", "--k-runs", "2", answers=answers)
     raw = paths.results.read_text(encoding="utf-8")
-    assert "sk-ant-canary" not in raw and "canary-env-value" not in raw
+    assert "canary-key" not in raw and "canary-env-value" not in raw
     for needle in (str(tmp_path), str(Path.home()), "/private", "/Users", "secret-dataset-dir", ".txt"):
         assert needle not in raw, needle
     for body in DIRECTORY_ANSWERS.values():
@@ -908,16 +908,12 @@ def test_an_unexpected_exception_after_scoring_prints_its_type_only(paths, scrip
 
 def test_ordinary_setup_messages_are_kept_and_hold_no_environment_values(paths, tmp_path, monkeypatch):
     monkeypatch.setenv("EVALHARNESS_FAKE_SECRET", "env-secret-value-123")
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     missing = run_cmd(paths, answers=tmp_path / "no-such-dir")
     assert missing.exit_code == 1 and "Answer directory not found" in text(missing)
     unknown = runner.invoke(cli.app, ["run", "--evaluator", "nope", "--report", str(paths.out),
                                       "--calibration-path", str(paths.cal)])
     assert unknown.exit_code == 1 and "Unknown evaluator: nope" in text(unknown)
-    live = runner.invoke(cli.app, ["run", "--evaluator", "superkalam", "--report", str(paths.out),
-                                   "--calibration-path", str(paths.cal)])
-    assert live.exit_code == 1 and "requires ANTHROPIC_API_KEY" in text(live)  # names the variable, not a value
-    for r in (missing, unknown, live):
+    for r in (missing, unknown):
         assert "env-secret-value-123" not in r.output and "Traceback" not in r.output
 
 

@@ -396,7 +396,7 @@ def test_no_answer_text_paths_or_secrets_in_the_page(tmp_path, monkeypatch):
     doc = (out / HTML_NAME).read_text(encoding="utf-8")
     for needle in ("Federalism in India is quasi-federal", "Inflation depends on food prices",
                    "Climate policy needs finance", "secret-dataset-dir", str(tmp_path), "/private", "/Users",
-                   "env-secret-value-123", "Traceback", "ANTHROPIC"):
+                   "env-secret-value-123", "Traceback", "EVAL_JUDGE"):
         assert needle not in doc, needle
     assert "answers directory (path not recorded)" in doc
 

@@ -294,7 +294,7 @@ def check_evaluator_identity(identity: object) -> dict[str, str]:
 
     Keys are lower_snake_case words that do not name a credential. Values are short
     labels: model ids such as ``meta-llama/Llama-3.1-8B-Instruct`` or
-    ``anthropic.claude-3-5-sonnet-20241022-v2:0``, versions, numbers (including
+    ``vendor.model-20241022-v2:0``, versions, numbers (including
     negative ones), hex digests of either case, relative file names and short
     descriptive phrases. This is metadata about the evaluator, not a secrets store, and
     the checks are heuristics (see the section comment for what they cannot catch).

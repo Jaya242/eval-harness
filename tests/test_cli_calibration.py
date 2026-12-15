@@ -315,42 +315,41 @@ def test_usage_errors_still_exit_2(paths):
     assert not paths.cal.exists()
 
 
-# --- live evaluator: no API call before the compatibility check ------------------
+# --- remote-style evaluator: no call before the compatibility check ---------------
 
 @pytest.fixture()
 def fake_api(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
+    """Register an unseedable evaluator whose every call raises, and count the calls."""
+    from tests.evaluator_doubles import RemoteStyleEvaluator
 
-    class FakeClient:
+    class Failing(RemoteStyleEvaluator):
         calls = 0
 
-        class messages:
-            @staticmethod
-            def create(**kwargs):
-                FakeClient.calls += 1
-                raise RuntimeError("network disabled in tests")
+        def evaluate(self, answer):
+            Failing.calls += 1
+            raise RuntimeError("network disabled in tests")
 
-    monkeypatch.setattr("anthropic.Anthropic", lambda *a, **k: FakeClient())
-    return FakeClient
+    monkeypatch.setattr(cli, "get_evaluator", lambda name, seed=None: Failing())
+    return Failing
 
 
 def _live_calibration(path, k):
-    from evalharness.evaluators.superkalam import SuperKalamEvaluator
     from evalharness.experiment import build_experiment_config
+    from tests.evaluator_doubles import RemoteStyleEvaluator
 
-    experiment = build_experiment_config(SuperKalamEvaluator(), load_demo_answers(), k, seed=None)
+    experiment = build_experiment_config(RemoteStyleEvaluator(), load_demo_answers(), k, seed=None)
     sigma = {"understanding": 0.1, "structure": 0.1, "facts": 0.1, "depth": 0.1}
     Calibration(
-        evaluator_name="superkalam", n_reference_answers=N_DEMO, k_runs_per_answer=k,
+        evaluator_name="remote-style", n_reference_answers=N_DEMO, k_runs_per_answer=k,
         sigma_per_criterion=sigma, epsilon_per_criterion={c: 0.3 for c in sigma},
         experiment=experiment,
     ).save(path)
 
 
-def test_live_mismatch_is_rejected_before_any_api_call(paths, fake_api):
+def test_remote_mismatch_is_rejected_before_any_call(paths, fake_api):
     _live_calibration(paths.cal, k=5)
     result = runner.invoke(cli.app, [
-        "run", "--evaluator", "superkalam", "--report", str(paths.out),
+        "run", "--evaluator", "remote-style", "--report", str(paths.out),
         "--calibration-path", str(paths.cal), "--k-runs", "4",
     ])
     assert result.exit_code == 1
@@ -358,11 +357,11 @@ def test_live_mismatch_is_rejected_before_any_api_call(paths, fake_api):
     assert fake_api.calls == 0
 
 
-def test_live_compatible_calibration_passes_check_then_api_is_called(paths, fake_api):
+def test_remote_compatible_calibration_passes_check_then_evaluator_is_called(paths, fake_api):
     _live_calibration(paths.cal, k=5)
     result = runner.invoke(cli.app, [
-        "run", "--evaluator", "superkalam", "--report", str(paths.out),
-        "--calibration-path", str(paths.cal), "--seed", "3",  # seed cannot apply to the live evaluator
+        "run", "--evaluator", "remote-style", "--report", str(paths.out),
+        "--calibration-path", str(paths.cal), "--seed", "3",  # seed cannot apply to an unseedable evaluator
     ])
     assert "Using existing calibration" in text(result)  # the check passed...
     assert fake_api.calls >= 1                            # ...and only then was the API used

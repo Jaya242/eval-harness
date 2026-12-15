@@ -24,7 +24,7 @@ EvalHarness preflight (read-only: no files created or changed, no API calls)
 [WARN] The `evalharness` command is not on PATH; use `python -m evalharness` with this interpreter instead.
 [PASS] `evalharness run` is accessible and lists all 8 options this skill uses.
 [PASS] `evalharness calibrate` is accessible and lists all 7 options this skill uses.
-[PASS] Evaluator `fixture`: offline, no API key, no remote calls. A fixture run checks the harness only, ...
+[PASS] Evaluator `fixture`: offline, no credentials, no remote calls. A fixture run checks the harness only, ...
 [PASS] Using the bundled demo answers (N = 12).
 [INFO] Estimated evaluator calls for N = 12, K = 5: new calibration 60 (0 if an existing compatible calibration is reused) + 12 scoring the references + at most 48 scoring variants. ...
 [PASS] Report directory 'runs/demo-seed7' exists and its permissions allow writing.
@@ -133,4 +133,4 @@ What the agent tells the user, in the required shape:
 | Exit code 1 from `run` | The agent runs the summarizer: exit 1 means a failed run with partial results and no reports. It reports that and asks before any rerun (see `references/troubleshooting.md`) |
 | Summarizer exit 5 | Checksum mismatch: no numbers are presented |
 | The skill folder is not on disk | Write each script unchanged to a temporary file, run `<python> -I <temporary-script> <same arguments>`, remove the file; use absolute project paths if the working directory is unknown |
-| A live evaluator instead of `fixture` | Same steps, plus: confirm `--answers` explicitly (omitting it would send the demo answers to the paid API), show the call estimate, get approval, confirm the key is set (not that it works) |
+| A custom adapter instead of `fixture` (advanced; not covered by this example) | Same steps, plus: confirm `--answers` explicitly (omitting it would run the demo answers instead of the user's), show the call estimate, and get approval before any paid or remote call |

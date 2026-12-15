@@ -12,7 +12,6 @@ license = { text = "Apache-2.0" }
 authors = [{ name = "Jaya Arora" }]
 keywords = ["llm-evaluation", "reliability", "edtech", "evaluation-harness"]
 dependencies = [
-    "anthropic>=0.40.0",
     "pydantic>=2.5.0",
     "rich>=13.7.0",
     "typer>=0.12.0",
