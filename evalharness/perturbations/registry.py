@@ -17,21 +17,42 @@ ALL_PERTURBATIONS: list[Perturbation] = [
 ]
 
 
+REQUIRED_METADATA = ("expected_effect", "target_criterion", "expected_direction")
+
+
+def validate_perturbations(perturbations: list[Perturbation]) -> None:
+    """Raise ``ValueError`` naming each perturbation that lacks required class metadata.
+
+    Every perturbation must declare ``expected_effect``, ``target_criterion`` and
+    ``expected_direction`` as class attributes (see ``protocols.Perturbation``), and
+    ``expected_effect`` must be an ``ExpectedEffect``; otherwise it would be silently
+    left out of both lists below. Nothing is executed.
+    """
+    problems = []
+    for p in perturbations:
+        label = f"'{getattr(p, 'name', None) or type(p).__name__}' ({type(p).__name__})"
+        missing = [attr for attr in REQUIRED_METADATA if not hasattr(p, attr)]
+        if missing:
+            problems.append(f"{label} is missing {', '.join(missing)}")
+        elif not isinstance(p.expected_effect, ExpectedEffect):
+            problems.append(f"{label} has expected_effect {p.expected_effect!r}, not an ExpectedEffect")
+    if problems:
+        raise ValueError(
+            "Invalid perturbation registration: " + "; ".join(problems)
+            + ". Declare expected_effect, target_criterion and expected_direction as "
+            "class-level attributes (see evalharness.protocols.Perturbation)."
+        )
+
+
+validate_perturbations(ALL_PERTURBATIONS)
+
+
 def _by_effect(effect: ExpectedEffect) -> list[Perturbation]:
     """Filter registered perturbations by their declared expected effect.
 
-    Runs a probe on a trivial answer so we get the classification off the actual
-    behavior, not off a class attribute — no cheating.
+    Reads the perturbation's own ``expected_effect`` attribute; nothing is executed.
     """
-    from evalharness.types import Answer
-
-    probe = Answer(id="_probe", text="This is a test. Because facts matter, we test.")
-    out: list[Perturbation] = []
-    for p in ALL_PERTURBATIONS:
-        result = p.apply(probe, seed=0)
-        if result.expected_effect == effect:
-            out.append(p)
-    return out
+    return [p for p in ALL_PERTURBATIONS if p.expected_effect == effect]
 
 
 PRESERVING_PERTURBATIONS: list[Perturbation] = _by_effect(ExpectedEffect.PRESERVE)

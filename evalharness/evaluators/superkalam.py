@@ -18,11 +18,13 @@ import math
 import os
 import re
 
+from evalharness.experiment import sha256_json, sha256_text
 from evalharness.rubrics import SUPERKALAM_4CRIT
 from evalharness.types import ALL_CRITERIA, Answer, CriterionKey, CriterionScore, EvalResult
 
 
 _MODEL = "claude-sonnet-4-6"
+_MAX_TOKENS = 200
 
 
 _PROMPT_TEMPLATE = """You are a strict UPSC Mains examiner. Score the following
@@ -47,6 +49,7 @@ No prose, no code fences, no explanation.
 
 class SuperKalamEvaluator:
     name = "superkalam"
+    seedable = False  # the API offers no sampling seed
 
     def __init__(self) -> None:
         key = os.environ.get("ANTHROPIC_API_KEY")
@@ -60,11 +63,22 @@ class SuperKalamEvaluator:
 
         self._client = Anthropic()
 
+    @property
+    def identity(self) -> dict[str, str]:
+        """What a calibration depends on. Hashes stand in for the prompt and rubric text."""
+        return {
+            "model": _MODEL,
+            "prompt_sha256": sha256_text(_PROMPT_TEMPLATE),
+            "rubric_sha256": sha256_json(SUPERKALAM_4CRIT),
+            "max_tokens": str(_MAX_TOKENS),
+            "temperature": "api-default",
+        }
+
     def evaluate(self, answer: Answer) -> EvalResult:
         prompt = _PROMPT_TEMPLATE.format(answer=answer.text, **SUPERKALAM_4CRIT)
         resp = self._client.messages.create(
             model=_MODEL,
-            max_tokens=200,
+            max_tokens=_MAX_TOKENS,
             messages=[{"role": "user", "content": prompt}],
         )
         raw = "".join(
