@@ -1,64 +1,19 @@
-"""Report content: degenerate inputs, TP/FP/FN agreement, skipped variants, encoding."""
-import itertools
+"""Report content for degenerate and hand-made runs: every case is a real ``RunResults``
+(built with ``build_results``) rendered by ``emit_markdown``."""
 import math
+import re
 
 import pytest
 
-from evalharness.calibration import Calibration
-from evalharness.metrics import (
-    SkippedVariant,
-    invariance_rate,
-    per_criterion_drift,
-    regression_precision_at_recall,
-)
-from evalharness.report import emit_markdown, format_percent
-from evalharness.types import (
-    ALL_CRITERIA,
-    Answer,
-    CriterionScore,
-    EvalResult,
-    ExpectedEffect,
-    PerturbationResult,
-    PerturbedAnswer,
-)
+from evalharness.report import emit_markdown, format_percent, render_markdown
+from tests.results_helpers import MUTATING, PRESERVING, synthetic_results
 
 
-def _cal(eps=0.6):
-    return Calibration(
-        evaluator_name="σ-judge", n_reference_answers=2, k_runs_per_answer=2,
-        sigma_per_criterion={c: eps / 3 for c in ALL_CRITERIA},
-        epsilon_per_criterion={c: eps for c in ALL_CRITERIA},
-    )
-
-
-_ids = itertools.count()
-
-
-def _res(effect, facts_ref, facts_pert, name=None, ref_id=None):
-    rid = ref_id or f"r{next(_ids)}"
-
-    def ev(f):
-        return EvalResult(answer_id=rid, scores=tuple(
-            CriterionScore(criterion=c, score=f if c == "facts" else 5.0) for c in ALL_CRITERIA))
-    mut = effect == ExpectedEffect.MUTATE
-    return PerturbationResult(
-        reference=Answer(id=rid, text="x"), reference_eval=ev(facts_ref),
-        perturbed=PerturbedAnswer(
-            perturbation_name=name or ("mut" if mut else "pres"), expected_effect=effect,
-            target_criterion="facts" if mut else None, expected_direction="down" if mut else None,
-            reference_id=rid, answer=Answer(id=f"{rid}::p", text="y")),
-        perturbed_eval=ev(facts_pert),
-    )
-
-
-def _report(tmp_path, results, skipped=()):
-    cal = _cal()
-    pres = [r for r in results if r.perturbed.expected_effect == ExpectedEffect.PRESERVE]
-    inv = invariance_rate(pres, cal)
-    reg = regression_precision_at_recall(results)
+def _report(tmp_path, grid, **kw):
+    res = synthetic_results(grid, **kw)
     path = tmp_path / "r.md"
-    emit_markdown(path, "σ-judge", cal, results, inv, reg, skipped=skipped)
-    return path.read_text(encoding="utf-8"), inv, reg
+    emit_markdown(path, res)
+    return path.read_text(encoding="utf-8"), res
 
 
 def test_format_percent():
@@ -68,78 +23,92 @@ def test_format_percent():
 
 
 def test_report_shows_tp_fp_fn_matching_the_metrics(tmp_path):
-    results = [
-        _res(ExpectedEffect.MUTATE, 5, 2), _res(ExpectedEffect.MUTATE, 5, 3),
-        _res(ExpectedEffect.MUTATE, 5, 5),                      # undetected
-        _res(ExpectedEffect.PRESERVE, 5, 4), _res(ExpectedEffect.PRESERVE, 5, 5),
-    ]
-    text, inv, reg = _report(tmp_path, results)
-    expected = f"TP = {reg.true_positives}, FP = {reg.false_positives}, FN = {reg.false_negatives}"
-    assert expected in text
+    text, res = _report(tmp_path, {
+        "r0": {"mut": (5, 2), "pres": (5, 4)},
+        "r1": {"mut": (5, 3), "pres": (5, 5)},
+        "r2": {"mut": (5, 5), "pres": (5, 5)},   # r2's mutation is undetected
+    })
+    reg, inv = res.metrics.regression, res.metrics.invariance
+    assert f"TP = {reg.true_positives}, FP = {reg.false_positives}, FN = {reg.false_negatives}" in text
     assert f"Meaning-preserving variants scored: {inv.total}" in text
     assert f"Meaning-changing variants scored: {reg.true_positives + reg.false_negatives}" in text
-    assert "unachieved" in text  # 2 of 3 mutations detectable -> recall 0.67 < 0.9
+    assert "unachieved on this test set" in text  # 2 of 3 mutations detectable -> recall 0.67 < 0.9
 
 
-def test_report_with_no_variants_has_no_nan_or_misleading_text(tmp_path):
-    text, inv, reg = _report(tmp_path, [])
-    assert "nan" not in text.lower().replace("none", "")
+def test_report_with_no_scored_variants_has_no_nan_or_misleading_text(tmp_path):
+    text, _ = _report(tmp_path, {"r0": {"mut": "text_unchanged", "pres": "text_unchanged"}})
+    assert not re.search(r"\bnan\b", text.lower())
     assert "n/a" in text
     assert "misses too many" not in text      # no mutating variants: nothing to blame on the evaluator
-    assert "unachieved" not in text
+    assert "unachieved on this test set" not in text
     assert "Operating point: none" in text
-    assert "inf" not in text.replace("information", "")
+    assert not re.search(r"\binf\b", text)
 
 
 def test_report_zero_mutating_variants_still_reports_invariance(tmp_path):
-    text, inv, reg = _report(tmp_path, [_res(ExpectedEffect.PRESERVE, 5, 5)])
+    text, _ = _report(tmp_path, {"r0": {"mut": "text_unchanged", "pres": (5, 5)}})
     assert "**Invariance rate**: 100.0%" in text
     assert "recall is undefined" in text
     assert "misses too many" not in text
 
 
 def test_report_zero_preserving_variants(tmp_path):
-    text, inv, reg = _report(tmp_path, [_res(ExpectedEffect.MUTATE, 5, 1)])
+    text, _ = _report(tmp_path, {"r0": {"mut": (5, 1), "pres": "text_unchanged"}})
     assert "**Invariance rate**: n/a" in text
-    assert "nan" not in text.lower()
+    assert not re.search(r"\bnan\b", text.lower())
     assert "achieved recall = 1.00" in text
 
 
 def test_report_nothing_flagged_threshold_is_not_printed_as_inf(tmp_path):
-    # Mutating variant whose score went UP -> no signal -> nothing can be flagged.
-    text, inv, reg = _report(tmp_path, [_res(ExpectedEffect.MUTATE, 5, 8), _res(ExpectedEffect.PRESERVE, 5, 5)])
-    assert math.isinf(reg.threshold)
-    assert "inf" not in text.replace("information", "")
+    # The mutating variant's score went UP -> no signal -> nothing can be flagged.
+    text, res = _report(tmp_path, {"r0": {"mut": (5, 8), "pres": (5, 5)}})
+    assert res.metrics.regression.threshold is None
+    assert not re.search(r"\binf\b", text)
     assert "none (nothing flagged)" in text
     assert "TP = 0, FP = 0, FN = 1" in text
 
 
 def test_report_lists_skipped_variants_with_reasons_and_counts(tmp_path):
-    skipped = [
-        SkippedVariant("a", "dropped_clause", "identity_fallback: single_sentence"),
-        SkippedVariant("b", "dropped_clause", "identity_fallback: single_sentence"),
-        SkippedVariant("a", "paraphrase", "text_unchanged"),
-    ]
-    text, _, _ = _report(tmp_path, [_res(ExpectedEffect.MUTATE, 5, 2)], skipped)
+    perts = (("paraphrase", "preserve", None, None), ("dropped_clause", "mutate", "facts", "down"))
+    text, res = _report(tmp_path, {
+        "a": {"dropped_clause": "identity_fallback: single_sentence", "paraphrase": "text_unchanged"},
+        "b": {"dropped_clause": "identity_fallback: single_sentence", "paraphrase": (5, 5)},
+        "c": {"dropped_clause": (5, 2), "paraphrase": (5, 5)},
+    }, perturbations=perts)
     assert "Skipped no-op variants: 3" in text
     assert "| `dropped_clause` | identity_fallback: single_sentence | 2 |" in text
     assert "| `paraphrase` | text_unchanged | 1 |" in text
 
 
 def test_report_without_skipped_says_so(tmp_path):
-    text, _, _ = _report(tmp_path, [_res(ExpectedEffect.MUTATE, 5, 2)])
+    text, _ = _report(tmp_path, {"r0": {"mut": (5, 2), "pres": (5, 5)}})
     assert "_No variants were skipped._" in text
 
 
 def test_report_is_written_as_utf8(tmp_path):
-    _report(tmp_path, [_res(ExpectedEffect.MUTATE, 5, 2)])
+    _report(tmp_path, {"r0": {"mut": (5, 2), "pres": (5, 5)}})
     raw = (tmp_path / "r.md").read_bytes()
     assert "σ".encode("utf-8") in raw and "ε".encode("utf-8") in raw
 
 
-def test_per_criterion_drift_is_mean_absolute_delta():
-    results = [_res(ExpectedEffect.MUTATE, 5, 2, name="p"), _res(ExpectedEffect.MUTATE, 5, 6, name="p")]
-    drift = per_criterion_drift(results)
-    assert drift["p"]["facts"] == pytest.approx((3 + 1) / 2)
-    assert drift["p"]["depth"] == 0.0
-    assert per_criterion_drift([]) == {}
+def test_drift_is_the_recorded_mean_absolute_delta(tmp_path):
+    text, res = _report(tmp_path, {
+        "r0": {"mut": (5, 2), "pres": (5, 5)},
+        "r1": {"mut": (5, 6), "pres": (5, 5)},
+    })
+    mut = next(p for p in res.perturbations if p.name == "mut")
+    assert mut.drift["facts"] == pytest.approx((3 + 1) / 2) and mut.drift["depth"] == 0.0
+    assert "| `mut` | 0.00 | 0.00 | 2.00 | 0.00 |" in text
+
+
+def test_a_failed_run_has_no_report(tmp_path):
+    from tests.results_helpers import run_pipeline
+    from evalharness.results import build_results
+
+    failed = build_results(**run_pipeline(seed=2, n=3, fail_variant=("gs2-federalism-01", "paraphrase")))
+    assert failed.status == "failed"
+    with pytest.raises(ValueError, match="Only a completed run"):
+        render_markdown(failed)
+    with pytest.raises(ValueError):
+        emit_markdown(tmp_path / "never.md", failed)
+    assert not (tmp_path / "never.md").exists()

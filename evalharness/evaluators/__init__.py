@@ -11,15 +11,19 @@ Two shipped:
     real API adapter for the SuperKalam Mains-evaluation endpoint.
 """
 
+from __future__ import annotations
+
 from evalharness.evaluators.fixture import FixtureEvaluator
 from evalharness.evaluators.superkalam import SuperKalamEvaluator
 
 __all__ = ["FixtureEvaluator", "SuperKalamEvaluator"]
 
 
-def get_evaluator(name: str):
+def get_evaluator(name: str, seed: int | None = None):
+    """Build an evaluator by name. ``seed`` fixes the fixture's noise; the live
+    evaluator calls a remote model and cannot be seeded, so it ignores it."""
     if name in ("fixture", "demo"):
-        return FixtureEvaluator()
+        return FixtureEvaluator(seed=seed)
     if name == "superkalam":
         return SuperKalamEvaluator()
     raise KeyError(

@@ -358,3 +358,278 @@ def test_calibration_file_is_utf8(tmp_path):
     cal.save(p)
     assert "σ-judge ε" in p.read_bytes().decode("utf-8")
     assert Calibration.load(p) == cal
+
+
+# --- atomic, race-safe save ---------------------------------------------------
+
+import errno
+import os
+import stat
+import tempfile
+import threading
+
+CANARY = b"created by another process"
+
+
+def _atomic_cal(**overrides):
+    return Calibration(**_cal_kwargs(**overrides))
+
+
+def _files(directory):
+    return sorted(p.name for p in directory.iterdir())
+
+
+def test_save_creates_a_new_file_without_leftovers(tmp_path):
+    _atomic_cal().save(tmp_path / "cal.json")
+    assert _files(tmp_path) == ["cal.json"]
+    assert Calibration.load(tmp_path / "cal.json") == _atomic_cal()
+    assert stat.S_IMODE((tmp_path / "cal.json").stat().st_mode) == 0o644
+
+
+def test_default_save_refuses_an_existing_file(tmp_path):
+    p = tmp_path / "cal.json"
+    p.write_bytes(CANARY)
+    with pytest.raises(FileExistsError, match="already exists and was not modified"):
+        _atomic_cal().save(p)
+    assert p.read_bytes() == CANARY and _files(tmp_path) == ["cal.json"]
+
+
+def test_overwrite_replaces_atomically(tmp_path):
+    p = tmp_path / "cal.json"
+    p.write_text("old", encoding="utf-8")
+    _atomic_cal().save(p, overwrite=True)
+    assert Calibration.load(p) == _atomic_cal()
+    assert _files(tmp_path) == ["cal.json"]
+
+
+def test_overwrite_preserves_the_existing_mode(tmp_path):
+    p = tmp_path / "cal.json"
+    p.write_text("old", encoding="utf-8")
+    p.chmod(0o600)
+    _atomic_cal().save(p, overwrite=True)
+    assert stat.S_IMODE(p.stat().st_mode) == 0o600
+
+
+def _appear_between_temp_creation_and_save(monkeypatch, dest, content=CANARY):
+    """Another process creates ``dest`` after our existence check, before our save."""
+    real_mkstemp = tempfile.mkstemp
+
+    def mkstemp(*args, **kwargs):
+        result = real_mkstemp(*args, **kwargs)
+        dest.write_bytes(content)
+        return result
+
+    monkeypatch.setattr("evalharness.calibration.tempfile.mkstemp", mkstemp)
+
+
+def test_file_appearing_before_an_exclusive_save_is_not_replaced(tmp_path, monkeypatch):
+    p = tmp_path / "cal.json"
+    _appear_between_temp_creation_and_save(monkeypatch, p)
+    with pytest.raises(FileExistsError, match="already exists and was not modified"):
+        _atomic_cal().save(p)
+    assert p.read_bytes() == CANARY  # byte-identical
+    assert _files(tmp_path) == ["cal.json"]  # temp file cleaned up
+
+
+def test_overwrite_may_replace_a_file_that_appeared(tmp_path, monkeypatch):
+    p = tmp_path / "cal.json"
+    _appear_between_temp_creation_and_save(monkeypatch, p)
+    _atomic_cal().save(p, overwrite=True)  # explicit permission: replacement is allowed
+    assert Calibration.load(p) == _atomic_cal()
+    assert _files(tmp_path) == ["cal.json"]
+
+
+def _link_fails(monkeypatch, exc):
+    """Make os.link fail, and fail the test if any other publication mechanism is tried."""
+    def link(*args, **kwargs):
+        raise exc
+
+    monkeypatch.setattr("evalharness.calibration.os.link", link)
+    real_open = os.open
+
+    def guarded_open(path, flags, *args, **kwargs):
+        if flags & os.O_EXCL and not str(path).endswith(".tmp"):  # mkstemp's own temp file is fine
+            pytest.fail(f"unexpected exclusive create of {path}: a fallback was used")
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr("evalharness.calibration.os.open", guarded_open)
+    monkeypatch.setattr("evalharness.calibration.os.replace",
+                        lambda *a: pytest.fail("os.replace used by an ordinary save: a fallback was used"))
+
+
+UNSUPPORTED = [
+    OSError(errno.ENOTSUP, "Operation not supported"),
+    OSError(errno.EPERM, "Operation not permitted"),
+    OSError(errno.ENOSYS, "Function not implemented"),
+    NotImplementedError("link() not available"),
+]
+
+
+@pytest.mark.parametrize("exc", UNSUPPORTED, ids=lambda e: type(e).__name__ + str(getattr(e, "errno", "")))
+def test_unsupported_hard_links_fail_safely_with_an_actionable_error(tmp_path, monkeypatch, exc):
+    _link_fails(monkeypatch, exc)
+    p = tmp_path / "cal.json"
+    with pytest.raises(OSError) as raised:
+        _atomic_cal().save(p)
+    message = str(raised.value)
+    assert "Nothing was saved" in message
+    assert "may not support hard links" in message and "Choose a location" in message
+    assert raised.value.__cause__ is exc  # original error kept
+    assert _files(tmp_path) == []  # nothing saved, temp file cleaned up
+
+
+PROPAGATED = [
+    (PermissionError(errno.EACCES, "Permission denied"), PermissionError),
+    (OSError(errno.ENOSPC, "No space left on device"), OSError),
+    (OSError(errno.EIO, "Input/output error"), OSError),
+    (OSError(errno.EROFS, "Read-only file system"), OSError),
+    (OSError(errno.EMLINK, "Too many links"), OSError),
+    (FileNotFoundError(errno.ENOENT, "No such file or directory"), FileNotFoundError),
+]
+
+
+@pytest.mark.parametrize("exc, expected", PROPAGATED, ids=lambda v: getattr(v, "__name__", None) or str(v.errno))
+def test_other_link_errors_propagate_without_another_publication_mechanism(tmp_path, monkeypatch, exc, expected):
+    _link_fails(monkeypatch, exc)
+    with pytest.raises(OSError) as raised:
+        _atomic_cal().save(tmp_path / "cal.json")
+    assert type(raised.value) is expected          # PermissionError stays PermissionError
+    assert raised.value.errno == exc.errno
+    assert exc.strerror in str(raised.value) and "Nothing was saved" in str(raised.value)
+    assert "may not support hard links" not in str(raised.value)  # not misattributed
+    assert raised.value.__cause__ is exc
+    assert _files(tmp_path) == []
+
+
+def test_a_failed_ordinary_save_leaves_an_existing_destination_byte_identical(tmp_path, monkeypatch):
+    p = tmp_path / "cal.json"
+    p.write_bytes(CANARY)
+    for exc in (OSError(errno.EIO, "Input/output error"), UNSUPPORTED[0]):
+        _link_fails(monkeypatch, exc)
+        with pytest.raises(OSError):
+            _atomic_cal().save(p)
+        assert p.read_bytes() == CANARY and _files(tmp_path) == ["cal.json"]
+
+
+def test_ordinary_save_never_uses_os_replace(tmp_path, monkeypatch):
+    monkeypatch.setattr("evalharness.calibration.os.replace",
+                        lambda *a: pytest.fail("os.replace used by an ordinary save"))
+    _atomic_cal().save(tmp_path / "cal.json")
+    assert Calibration.load(tmp_path / "cal.json") == _atomic_cal()
+
+
+def test_overwrite_uses_replace_and_needs_no_hard_links(tmp_path, monkeypatch):
+    monkeypatch.setattr("evalharness.calibration.os.link",
+                        lambda *a: pytest.fail("os.link used by an overwrite"))
+    p = tmp_path / "cal.json"
+    p.write_bytes(CANARY)
+    _atomic_cal().save(p, overwrite=True)
+    assert Calibration.load(p) == _atomic_cal() and _files(tmp_path) == ["cal.json"]
+
+
+def test_an_ordinary_save_loses_to_a_concurrent_overwrite_save(tmp_path, monkeypatch):
+    """A --recalibrate-style save lands after our ordinary save started but before it
+    publishes: the ordinary save must fail and leave the other's file intact."""
+    p = tmp_path / "cal.json"
+    other = _atomic_cal(n_reference_answers=77, experiment=None)
+    real_mkstemp, fired = tempfile.mkstemp, []
+
+    def mkstemp(*args, **kwargs):
+        result = real_mkstemp(*args, **kwargs)
+        if not fired:
+            fired.append(True)
+            other.save(p, overwrite=True)
+        return result
+
+    monkeypatch.setattr("evalharness.calibration.tempfile.mkstemp", mkstemp)
+    with pytest.raises(FileExistsError, match="already exists and was not modified"):
+        _atomic_cal(n_reference_answers=11, experiment=None).save(p)
+    assert Calibration.load(p) == other  # the explicit overwrite was not clobbered
+    assert _files(tmp_path) == ["cal.json"]
+
+
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_failed_write_keeps_original_and_cleans_up(tmp_path, monkeypatch, overwrite):
+    p = tmp_path / "cal.json"
+    p.write_bytes(b"original")
+    monkeypatch.setattr("evalharness.calibration.os.fsync",
+                        lambda fd: (_ for _ in ()).throw(KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):
+        _atomic_cal().save(p, overwrite=overwrite)
+    assert p.read_bytes() == b"original" and _files(tmp_path) == ["cal.json"]
+
+
+def test_failed_replace_keeps_original_and_cleans_up(tmp_path, monkeypatch):
+    p = tmp_path / "cal.json"
+    p.write_bytes(b"original")
+    monkeypatch.setattr("evalharness.calibration.os.replace",
+                        lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError, match="disk full"):
+        _atomic_cal().save(p, overwrite=True)
+    assert p.read_bytes() == b"original" and _files(tmp_path) == ["cal.json"]
+
+
+def test_failed_exclusive_save_creates_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr("evalharness.calibration.os.fsync",
+                        lambda fd: (_ for _ in ()).throw(OSError("io error")))
+    with pytest.raises(OSError, match="io error"):
+        _atomic_cal().save(tmp_path / "cal.json")
+    assert _files(tmp_path) == []
+
+
+def test_temp_file_lives_in_the_destination_directory(tmp_path, monkeypatch):
+    seen = []
+    real = tempfile.mkstemp
+    monkeypatch.setattr("evalharness.calibration.tempfile.mkstemp",
+                        lambda **kw: (seen.append(kw["dir"]), real(**kw))[1])
+    _atomic_cal().save(tmp_path / "cal.json")
+    assert seen == [tmp_path]
+
+
+def test_parent_directory_is_fsynced_after_saving(tmp_path, monkeypatch):
+    if os.name == "nt":
+        pytest.skip("directory fsync is not attempted on Windows")
+    synced_dirs, real = [], os.fsync
+
+    def spy(fd):
+        synced_dirs.append(stat.S_ISDIR(os.fstat(fd).st_mode))
+        real(fd)
+
+    monkeypatch.setattr("evalharness.calibration.os.fsync", spy)
+    _atomic_cal().save(tmp_path / "cal.json")
+    assert synced_dirs == [False, True]  # the file, then its directory
+
+
+def test_directory_fsync_failure_does_not_fail_the_save(tmp_path, monkeypatch):
+    real = os.fsync
+    monkeypatch.setattr("evalharness.calibration.os.fsync",
+                        lambda fd: real(fd) if not stat.S_ISDIR(os.fstat(fd).st_mode)
+                        else (_ for _ in ()).throw(OSError(errno.EINVAL, "unsupported")))
+    _atomic_cal().save(tmp_path / "cal.json")
+    assert Calibration.load(tmp_path / "cal.json") == _atomic_cal()
+
+
+def test_save_to_a_missing_directory_is_an_oserror(tmp_path):
+    with pytest.raises(OSError):
+        _atomic_cal().save(tmp_path / "nope" / "cal.json")
+
+
+def test_concurrent_exclusive_saves_have_exactly_one_winner(tmp_path):
+    p = tmp_path / "cal.json"
+    cals = [_atomic_cal(n_reference_answers=i + 1, experiment=None) for i in range(8)]
+    barrier, results = threading.Barrier(len(cals)), []
+
+    def worker(cal):
+        barrier.wait()
+        try:
+            cal.save(p)
+            results.append("saved")
+        except FileExistsError:
+            results.append("exists")
+
+    threads = [threading.Thread(target=worker, args=(c,)) for c in cals]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert results.count("saved") == 1 and results.count("exists") == 7
+    assert Calibration.load(p) in cals  # complete and valid, never a mixture
+    assert _files(tmp_path) == ["cal.json"]

@@ -42,6 +42,11 @@ SYNONYMS: dict[str, list[str]] = {
 
 class Paraphrase:
     name = "paraphrase"
+    # Declared once, here: results.py reads these without calling apply(), and
+    # apply() tags its output from them.
+    expected_effect = ExpectedEffect.PRESERVE
+    target_criterion = None
+    expected_direction = None
 
     def apply(self, answer: Answer, seed: int = 0) -> PerturbedAnswer:
         rng = random.Random(seed)
@@ -62,9 +67,9 @@ class Paraphrase:
 
         return PerturbedAnswer(
             perturbation_name=self.name,
-            expected_effect=ExpectedEffect.PRESERVE,
-            target_criterion=None,
-            expected_direction=None,
+            expected_effect=self.expected_effect,
+            target_criterion=self.target_criterion,
+            expected_direction=self.expected_direction,
             reference_id=answer.id,
             answer=Answer(
                 id=f"{answer.id}::{self.name}",
