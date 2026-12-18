@@ -1,15 +1,59 @@
 """Fixture and answer-set loaders.
 
-Two paths:
+Three paths:
   - load_demo_answers(): returns the 12 bundled UPSC-style answers used for demo mode.
   - load_answers_from_dir(path): loads every .txt file in a directory as one answer,
     using the filename stem as the answer id. Used for --answers=<dir>.
+  - load_dataset_from_dir(path): loads ``items.jsonl`` from a directory: answers with
+    optional grading context (a question and/or a reference answer). See below.
+
+Dataset format (``<dir>/items.jsonl``): UTF-8, one JSON object per line, blank lines
+ignored. Fields:
+
+  id                 required. 1-64 characters from A-Z a-z 0-9 . _ - ; starts with a letter
+                     or digit, with no surrounding whitespace. It appears in results and
+                     reports, so choose one that is safe to show. It is never given to the
+                     grader.
+  answer             required. The student answer under test.
+  question           optional. The question the answer responds to.
+  reference_answer   optional. A model or reference answer the grader may compare with.
+
+Text is kept exactly as written: ``answer``, ``question`` and ``reference_answer`` are never
+stripped, trimmed or normalised, so leading and trailing whitespace (spaces, newlines,
+tabs, non-breaking spaces) reaches the grader and is part of the dataset fingerprint. A text
+field that is empty or only whitespace is rejected, and so is text containing an unpaired
+surrogate code point (for example the JSON escape ``\\ud800`` on its own; a valid pair such as
+``\\ud83d\\ude00`` is an emoji and is fine). This differs from the ``.txt`` loader,
+which strips each file; that behaviour is unchanged. (The ``id`` is a label, not text: it is
+checked against the pattern above and never altered.)
+
+``null`` means "not given". Any other field is rejected (so a stray ``label`` or
+``expected_score`` column cannot reach the grader by accident), as are duplicate keys and
+duplicate ids. A context field must be present on every item or on none: a grader prompt
+cannot sensibly assume it for some items only. Error messages give line numbers and field
+names, never the text of an answer, question or reference.
+
+Context describes the task, not the expected outcome. It is not scored, not perturbed, and
+(once the isolation layer is in place) is passed identically for an original and its variants.
+Reliability here means consistency; nothing in this format says what the right score is.
 """
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 from evalharness.types import Answer
+
+DATASET_FILENAME = "items.jsonl"
+MAX_DATASET_BYTES = 32 * 1024 * 1024  # a guard against reading a wrong, huge file into memory
+_ALLOWED_FIELDS = ("id", "answer", "question", "reference_answer")
+_CONTEXT_FIELDS = ("question", "reference_answer")
+_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+class DatasetError(ValueError):
+    """A dataset file is not usable. The message names a line and a field, never content."""
 
 _DEMO_ANSWERS: list[tuple[str, str]] = [
     (
@@ -209,4 +253,112 @@ def load_answers_from_dir(directory: Path) -> list[Answer]:
         if not text:
             raise ValueError(f"Answer file '{f}' is empty.")
         answers.append(Answer(id=f.stem, text=text))
+    return answers
+
+
+def _no_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:
+    seen: dict = {}
+    for key, value in pairs:
+        if key in seen:
+            raise ValueError("duplicate key")
+        seen[key] = value
+    return seen
+
+
+def _required(obj: dict, field: str, line: int) -> object:
+    if field not in obj:
+        raise DatasetError(f"{DATASET_FILENAME} line {line}: missing required field '{field}'.")
+    return obj[field]
+
+
+def _label(value: object, line: int) -> str:
+    """The id: a label checked against the pattern, never altered (not stripped either)."""
+    if not isinstance(value, str):
+        raise DatasetError(f"{DATASET_FILENAME} line {line}: field 'id' must be a string.")
+    if not _ID_PATTERN.fullmatch(value):  # fullmatch: ``$`` would let a trailing newline through
+        raise DatasetError(
+            f"{DATASET_FILENAME} line {line}: field 'id' must be 1-64 characters from "
+            "A-Z a-z 0-9 . _ - and start with a letter or digit."
+        )
+    return value
+
+
+def _text(value: object, field: str, line: int) -> str:
+    """Grading text, returned exactly as supplied. Empty or whitespace-only is rejected, and so
+    is text that is not valid Unicode: a JSON escape such as ``"\\ud800"`` yields a lone
+    surrogate code point that cannot be encoded as UTF-8 (a valid pair such as an emoji is fine)."""
+    if not isinstance(value, str):
+        raise DatasetError(f"{DATASET_FILENAME} line {line}: field '{field}' must be a string.")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise DatasetError(
+            f"{DATASET_FILENAME} line {line}: field '{field}' contains an unpaired surrogate "
+            "code point, which is not valid Unicode text."
+        ) from None
+    if not value.strip():
+        raise DatasetError(f"{DATASET_FILENAME} line {line}: field '{field}' is empty.")
+    return value
+
+
+def load_dataset_from_dir(directory: Path) -> list[Answer]:
+    """Load ``<directory>/items.jsonl`` (format in the module docstring), in file order."""
+    if not directory.is_dir():
+        raise FileNotFoundError(f"Dataset directory not found: {directory}")
+    path = directory / DATASET_FILENAME
+    if not path.is_file():
+        raise FileNotFoundError(f"{DATASET_FILENAME} not found in {directory}")
+    if path.stat().st_size > MAX_DATASET_BYTES:
+        raise DatasetError(f"{DATASET_FILENAME} is larger than {MAX_DATASET_BYTES // (1024 * 1024)} MiB.")
+    try:
+        raw = path.read_text(encoding="utf-8-sig")  # also accepts a leading BOM
+    except UnicodeDecodeError:
+        raise DatasetError(f"{DATASET_FILENAME} is not valid UTF-8.") from None
+
+    answers: list[Answer] = []
+    id_line: dict[str, int] = {}
+    first_missing: dict[str, int] = {}  # context field -> first line that lacks it
+    first_present: dict[str, int] = {}  # context field -> first line that has it
+    for number, line in enumerate(raw.split("\n"), start=1):  # not splitlines(): U+2028 may sit in a string
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line, object_pairs_hook=_no_duplicate_keys)
+        except json.JSONDecodeError as exc:
+            raise DatasetError(f"{DATASET_FILENAME} line {number}: not valid JSON ({exc.msg}).") from None
+        except ValueError:
+            raise DatasetError(f"{DATASET_FILENAME} line {number}: a key appears twice in one object.") from None
+        if not isinstance(obj, dict):
+            raise DatasetError(f"{DATASET_FILENAME} line {number}: each line must be a JSON object.")
+        unknown = sorted(set(obj) - set(_ALLOWED_FIELDS))
+        if unknown:
+            shown = ", ".join(repr(k)[:40] for k in unknown[:5])
+            raise DatasetError(
+                f"{DATASET_FILENAME} line {number}: unknown field(s) {shown}. "
+                f"Allowed: {', '.join(_ALLOWED_FIELDS)}."
+            )
+
+        item_id = _label(_required(obj, "id", number), number)
+        if item_id in id_line:
+            raise DatasetError(
+                f"{DATASET_FILENAME} line {number}: duplicate id (first used on line {id_line[item_id]})."
+            )
+        id_line[item_id] = number
+        text = _text(_required(obj, "answer", number), "answer", number)
+
+        context: dict[str, str | None] = {}
+        for field in _CONTEXT_FIELDS:
+            value = obj.get(field)
+            context[field] = None if value is None else _text(value, field, number)
+            (first_present if context[field] is not None else first_missing).setdefault(field, number)
+        answers.append(Answer(id=item_id, text=text, **context))
+
+    if not answers:
+        raise DatasetError(f"{DATASET_FILENAME} contains no items.")
+    for field in _CONTEXT_FIELDS:
+        if field in first_present and field in first_missing:
+            raise DatasetError(
+                f"{DATASET_FILENAME}: field '{field}' is given on line {first_present[field]} but "
+                f"missing on line {first_missing[field]}. Give it on every item or on none."
+            )
     return answers

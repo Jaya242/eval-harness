@@ -405,6 +405,16 @@ def _run_lines(r) -> list[str]:
         f"  Generated: {safe(x.generated_at)}; duration {num(x.duration_seconds, 1)} s",
         f"  Harness version: {safe(e.harness_version)}; Python version: {safe(e.python_version)}",
     ]
+    c = getattr(x, "cost", None)
+    if c is not None:  # absent in results written before cost approval existed
+        if c.estimated_amount is None:
+            estimate = "cost unknown (the evaluator gave no estimate; unknown is not zero)"
+        else:
+            estimate = (f"estimated {num(c.estimated_amount, 4)} {safe(c.currency)} before the run "
+                        f"({safe(c.basis)}); an estimate, not a bill")
+        lines.append(f"  Cost and approval: {c.planned_calls} planned calls; {estimate}; "
+                     f"approval {safe(c.approval)}"
+                     + ("; run allowed with --accept-unknown-cost" if c.unknown_cost_accepted else ""))
     return lines
 
 

@@ -25,7 +25,7 @@ import re
 from evalharness.experiment import derive_seed, new_seed, sha256_json, validate_seed
 from evalharness.protocols import Evaluator
 from evalharness.rubrics import FOUR_CRITERIA_RUBRIC
-from evalharness.types import ALL_CRITERIA, Answer, CriterionScore, EvalResult
+from evalharness.types import ALL_CRITERIA, Answer, CostEstimate, CriterionScore, EvalResult
 
 _DISCOURSE_MARKERS = {
     "however", "therefore", "moreover", "furthermore", "additionally",
@@ -136,6 +136,12 @@ def _score_depth(text: str) -> float:
 class FixtureEvaluator:
     name = "fixture"
     seedable = True  # noise is a pure function of the seed
+    makes_external_calls = False  # local and deterministic: no network, no cost
+
+    def estimate_cost(self, n_calls: int) -> CostEstimate:
+        return CostEstimate(
+            amount=0.0, currency="USD", basis="local deterministic fixture; no external API calls"
+        )
 
     def __init__(self, seed: int | None = None) -> None:
         self.seed = validate_seed(seed) if seed is not None else new_seed()

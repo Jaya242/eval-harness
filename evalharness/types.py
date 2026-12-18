@@ -1,8 +1,9 @@
 """Core data types for the harness."""
 from __future__ import annotations
 
+import math
 from enum import Enum
-from typing import Literal
+from typing import Literal, Mapping
 
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 
@@ -35,11 +36,90 @@ class ExpectedEffect(str, Enum):
 
 
 class Answer(BaseModel):
-    """A student answer that will be scored by the evaluator under test."""
+    """A student answer that will be scored by the evaluator under test.
+
+    ``question`` and ``reference_answer`` are optional grading context that a dataset may
+    supply (see ``fixtures.loader.load_dataset_from_dir``). They describe the task, not the
+    outcome: they are the same for an original answer and for every variant of it, and they
+    are never perturbed. ``metadata`` is harness bookkeeping, not grading context.
+    """
 
     id: str
     text: str
     metadata: dict = Field(default_factory=dict)
+    question: str | None = None
+    reference_answer: str | None = None
+
+
+class EvalInput(BaseModel):
+    """Everything a custom evaluator is given for one call, and nothing else.
+
+    This is the evaluator-facing boundary. EvalGuard builds one for every call, whether
+    the answer is an original or a perturbed variant, so the evaluator cannot tell them
+    apart. It carries only legitimate grading context:
+
+    * ``answer``: the text to grade.
+    * ``question`` / ``reference_answer``: the task context, when the dataset has it.
+    * ``id``: an opaque label for this one call (``item-000007``). It is not the dataset
+      id and it changes on every call. Copy it into the ``EvalResult`` you return; the
+      ``result()`` helper does that for you.
+
+    It never carries a perturbation name or description, an original-or-variant flag,
+    expected outcomes, calibration or run settings, the dataset id, or harness metadata.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: str
+    answer: str
+    question: str | None = None
+    reference_answer: str | None = None
+
+    def result(
+        self,
+        scores: Mapping[CriterionKey, float],
+        rationale: str | Mapping[CriterionKey, str] = "",
+    ) -> "EvalResult":
+        """Build the ``EvalResult`` for this input from ``{criterion: score}`` (0-10).
+
+        ``rationale`` is one string for every criterion or a ``{criterion: text}`` mapping.
+        All four criteria must be present; anything else is rejected when the run
+        validates the result.
+        """
+        return EvalResult(
+            answer_id=self.id,
+            scores=tuple(
+                CriterionScore(
+                    criterion=c,
+                    score=s,
+                    rationale=rationale if isinstance(rationale, str) else rationale.get(c, ""),
+                )
+                for c, s in scores.items()
+            ),
+        )
+
+
+class CostEstimate(BaseModel):
+    """An evaluator's own estimate of what ``n_calls`` calls will cost.
+
+    EvalGuard never invents a price: it only shows what an evaluator reports. ``basis``
+    states the assumptions (price per call, tokens per call, ...) so the user can judge
+    the estimate; it is shown next to the number and recorded in ``results.json``.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    amount: float = Field(ge=0.0)
+    currency: str = Field(pattern=r"^[A-Za-z]{3,8}$")
+    basis: str = Field(min_length=1, max_length=300)
+
+    @model_validator(mode="after")
+    def _check(self) -> "CostEstimate":
+        if not math.isfinite(self.amount):
+            raise ValueError("amount must be finite.")
+        if any(ord(ch) < 32 or ord(ch) == 127 for ch in self.basis):
+            raise ValueError("basis must be one line of printable text.")
+        return self
 
 
 class CriterionScore(BaseModel):

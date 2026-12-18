@@ -701,3 +701,61 @@ def test_a_project_directory_named_evalharness_is_never_imported(tmp_path):
     out = run_script(["--demo"], tmp_path)
     assert not marker.exists(), out.stdout
     assert "[PASS] `evalharness run` is accessible" in out.stdout
+
+
+# --- EvalGuard: module:Class evaluators, JSONL datasets, cost ------------------------------------
+
+def test_a_module_class_evaluator_is_a_warning_that_checks_nothing_about_it():
+    findings = pf.check_evaluator("my_module:MyEvaluator", demo=False)
+    assert not levels(findings, pf.FAIL)
+    text = " ".join(levels(findings, pf.WARN))
+    assert "does not import" in text and "unsandboxed" in text and "run --estimate" in text
+
+
+def test_preflight_never_imports_the_custom_evaluator(tmp_path, monkeypatch):
+    marker = tmp_path / "imported.txt"
+    (tmp_path / "probe_mod.py").write_text(f"open({str(marker)!r}, 'w').write('x')\nclass C: pass\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    pf.check_evaluator("probe_mod:C", demo=False)
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("name", ["a:b:c", "mod:", ":Cls", "../x:C", "mod:Cls extra", "gpt-judge"])
+def test_malformed_custom_names_are_still_unsupported(name):
+    assert has(pf.check_evaluator(name, demo=False), pf.FAIL, "Unsupported evaluator")
+
+
+def test_dataset_checks(tmp_path):
+    ok, n = pf.check_dataset(str(tmp_path))
+    assert has(ok, pf.FAIL, "not a regular file") and n is None
+    (tmp_path / "items.jsonl").write_text('{"id":"a","answer":"x"}\n\n{"id":"b","answer":"y"}\n', encoding="utf-8")
+    findings, n = pf.check_dataset(str(tmp_path))
+    assert has(findings, pf.PASS, "2 non-blank line(s)") and n == 2
+    (tmp_path / "items.jsonl").write_bytes(b"\xff\xfe\x00")
+    assert has(pf.check_dataset(str(tmp_path))[0], pf.FAIL, "not valid UTF-8")
+    (tmp_path / "items.jsonl").write_text("\n\n", encoding="utf-8")
+    assert has(pf.check_dataset(str(tmp_path))[0], pf.FAIL, "no items")
+    assert has(pf.check_dataset(str(tmp_path / "missing"))[0], pf.FAIL, "does not exist")
+
+
+def test_dataset_check_never_prints_answer_text(tmp_path):
+    (tmp_path / "items.jsonl").write_text('{"id":"a","answer":"SECRET-ANSWER-TEXT"}\n', encoding="utf-8")
+    assert "SECRET-ANSWER-TEXT" not in " ".join(m for _, m in pf.check_dataset(str(tmp_path))[0])
+
+
+def test_conflicting_dataset_sources_fail(fake, tmp_path):
+    (tmp_path / "items.jsonl").write_text('{"id":"a","answer":"x"}\n', encoding="utf-8")
+    args = pf.argparse.Namespace(evaluator="fixture", demo=True, dataset=str(tmp_path), answers=None,
+                                 report=None, calibration_path=None, k_runs=2)
+    assert has(pf.run_checks(args), pf.FAIL, "Choose one dataset source")
+
+
+def test_the_new_cli_options_are_required_in_help():
+    for flag in ("--dataset", "--estimate", "--yes", "--accept-unknown-cost", "--perturbations"):
+        assert flag in pf.RUN_FLAGS
+    assert "--accept-unknown-cost" in pf.CALIBRATE_FLAGS and "--dataset" in pf.CALIBRATE_FLAGS
+
+
+def test_estimate_points_to_the_exact_cli_estimate():
+    assert "run --estimate" in pf.estimate(5, 3)[0][1]

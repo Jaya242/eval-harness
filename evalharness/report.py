@@ -107,6 +107,27 @@ def require_renderable(results: RunResults, kind: str = "Markdown") -> None:
         raise ValueError("The results record was changed after it was built (checksum mismatch).")
 
 
+def cost_summary(cost) -> str | None:
+    """One sentence on the estimate shown before the run and how it was approved, or None
+    for a results file written before cost approval existed. An absent estimate is stated
+    as unknown, never as zero."""
+    if cost is None:
+        return None
+    if cost.estimated_amount is None:
+        estimate = ("no cost estimate was available (the cost is unknown, not zero)"
+                    + ("; the run was allowed with --accept-unknown-cost"
+                       if cost.unknown_cost_accepted else ""))
+    else:
+        estimate = (f"estimated {cost.estimated_amount:.4f} {cost.currency} before the run "
+                    f"({cost.basis}); an estimate, not a bill")
+    approval = {
+        "not_required": "no approval needed: the evaluator declares no external calls",
+        "confirmed": "approved at the interactive prompt",
+        "confirmed_by_flag": "approved with --yes",
+    }[cost.approval]
+    return f"{cost.planned_calls} planned evaluator calls; {estimate}; {approval}."
+
+
 def render_markdown(results: RunResults) -> str:
     """The report for a completed run, as text. Raises ``ValueError`` for a failed run
     or for a record whose checksum no longer matches its content."""
@@ -175,6 +196,15 @@ def render_markdown(results: RunResults) -> str:
                  "sensitivity on this answer set and these perturbation types only. A stable "
                  "evaluator can still be consistently wrong, and a high score here is not "
                  "proof that its grades are correct.")
+    lines.append("- **Perturbations are controlled test cases**, not guaranteed quality changes: a "
+                 "paraphrase can shift meaning slightly, a typo can alter a word, and a dropped "
+                 "clause or injected fact may or may not matter for a given answer. A failed "
+                 "invariance check is a case to inspect, not proof that the evaluator is unreliable.")
+    lines.append("- **Noise and tolerance**: each variant is compared with one reference score, and "
+                 "both are single noisy draws, so even a steady evaluator will leave the 3σ band on "
+                 "some variants by chance. σ is estimated from a few runs on a few answers and is "
+                 "rough when N or K is small. `--seed` fixes the harness's own randomness, not a "
+                 "remote model's.")
     lines.append(f"- **Sample size**: {results.summary.scored} variants were scored "
                  f"({n_preserving} meaning-preserving, {n_mutating} meaning-changing) from "
                  f"{exp.n_reference_answers} reference answer(s); rates over a small number of "
@@ -223,6 +253,9 @@ def render_markdown(results: RunResults) -> str:
         + f", reference scoring {calls.get('reference_scoring', 0)}, "
         f"variant scoring {calls.get('variant_scoring', 0)}"
     )
+    cost_text = cost_summary(results.execution.cost)
+    if cost_text is not None:
+        lines.append(f"- **Cost and approval**: {_text(cost_text)}")
     lines.append(f"- **Versions**: harness {_code(exp.harness_version)}, "
                  f"Python {_code(exp.python_version)}")
     lines.append(f"- **Results checksum** (`content_sha256` of `results.json`): "

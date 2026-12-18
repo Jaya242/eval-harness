@@ -7,11 +7,10 @@ One is bundled:
     so demo mode produces a realistic-shaped report instead of trivially-perfect
     numbers.
 
-Any other evaluator is an object that satisfies the ``Evaluator`` protocol
-(``evalharness.protocols``): a ``name`` and ``evaluate(answer) -> EvalResult``. It may
-also expose an ``identity`` mapping (what a calibration depends on) and
-``seedable = True``. To make one selectable with ``--evaluator NAME``, import it and add
-a branch to ``get_evaluator`` below; there is no automatic discovery.
+Any other evaluator is a class that satisfies the ``Evaluator`` protocol
+(``evalharness.protocols``): a ``name`` and ``evaluate(item: EvalInput) -> EvalResult``.
+Select it with ``--evaluator module:ClassName``; see ``evalharness.evaluators.custom``.
+No change to this package is needed.
 """
 
 from __future__ import annotations
@@ -22,8 +21,14 @@ __all__ = ["FixtureEvaluator"]
 
 
 def get_evaluator(name: str, seed: int | None = None):
-    """Build an evaluator by name. ``seed`` fixes the fixture's noise; an evaluator
-    that cannot be seeded (it sets ``seedable`` to anything but True) ignores it."""
+    """Build an evaluator: ``fixture``, or ``module:ClassName`` for your own class.
+
+    ``seed`` fixes the fixture's noise and is passed to a custom class only if it sets
+    ``seedable = True``; any other evaluator ignores it."""
     if name in ("fixture", "demo"):
         return FixtureEvaluator(seed=seed)
-    raise KeyError(f"Unknown evaluator: {name}. Registered: 'fixture' (demo).")
+    if ":" in name:
+        from evalharness.evaluators.custom import load_evaluator
+
+        return load_evaluator(name, seed=seed)
+    raise KeyError(f"Unknown evaluator: {name}. Use 'fixture' or 'module:ClassName'.")

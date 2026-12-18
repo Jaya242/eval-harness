@@ -36,6 +36,7 @@ from evalharness.report import (
     _fixed,
     _format_threshold,
     _pct,
+    cost_summary,
     format_percent,
     require_renderable,
 )
@@ -392,6 +393,7 @@ def render_html(results: RunResults) -> str:
         f"meaning-changing, expected to move <code>{_e(p.target_criterion)}</code> {_e(p.expected_direction)}")
         + "</li>" for p in results.perturbations)
     seed = results.run.seed
+    cost_text = cost_summary(results.execution.cost)
     prov = [
         ("Evaluator", f"<code>{_e(exp.evaluator_name)}</code>{identity}"),
         ("Dataset", f"{_e(dataset)}; N = {exp.n_reference_answers} reference answers"),
@@ -408,6 +410,7 @@ def render_html(results: RunResults) -> str:
         ("Evaluator calls", f"calibration {calls.get('calibration', 0)}" + (" (loaded, none made)" if loaded else "")
                             + f", reference scoring {calls.get('reference_scoring', 0)}, "
                               f"variant scoring {calls.get('variant_scoring', 0)} (calls started in this run)"),
+        *([("Cost and approval", _e(cost_text))] if cost_text is not None else []),
         ("Versions", f"harness <code>{_e(exp.harness_version)}</code>, Python <code>{_e(exp.python_version)}</code>"),
         ("Results checksum", f"<code>{_e(results.content_sha256)}</code> (<code>content_sha256</code> of results.json)"),
         ("Generated", _e(results.execution.generated_at)),
@@ -442,6 +445,9 @@ K = {exp.k_runs_per_answer} · seed {seed.value} · generated {_e(results.execut
 <div class="callout" role="note"><strong>Consistency is not correctness.</strong> These figures describe how stable
 and how sensitive the evaluator was on this answer set and these perturbation types. A stable evaluator can still
 be consistently wrong, and a high score here is not proof that its grades are correct.</div>
+<div class="callout" role="note"><strong>Perturbations are controlled test cases</strong>, not guaranteed quality changes,
+and each variant is compared with a single noisy reference score, so even a steady evaluator leaves the 3σ band on some
+variants by chance. A failed invariance check is a case to inspect, not proof that the evaluator is unreliable.</div>
 <h3>Noise floor (calibration)</h3>
 <p class="muted small">ε = 3σ per criterion, measured by scoring identical answers repeatedly. A score change inside ε
 on a meaning-preserving variant cannot be told apart from the evaluator's own randomness.</p>

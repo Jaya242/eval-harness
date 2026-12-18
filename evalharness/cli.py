@@ -4,7 +4,9 @@ Two commands:
   - calibrate: computes noise floor for an evaluator and writes calibration.json
   - run: runs the full reliability harness against a set of answers and emits a report
 
-Both support --demo to skip API keys entirely.
+Both support --demo to run the bundled local fixture with no API key. An evaluator that
+may call an external service is run only after its call count and cost estimate are shown
+and approved (see _approve).
 """
 from __future__ import annotations
 
@@ -27,6 +29,7 @@ from evalharness.calibration import (
     calibrate as _calibrate,
     evaluate_checked,
 )
+from evalharness.cost import CallPlan, estimate_cost, plan_calls, requires_approval
 from evalharness.evaluators import get_evaluator
 from evalharness.experiment import (
     CalibrationIncompatible,
@@ -35,7 +38,7 @@ from evalharness.experiment import (
     new_seed,
     printable,
 )
-from evalharness.fixtures.loader import load_demo_answers, load_answers_from_dir
+from evalharness.fixtures.loader import load_answers_from_dir, load_dataset_from_dir, load_demo_answers
 from evalharness.metrics import (
     TARGET_RECALL,
     SkippedVariant,
@@ -43,17 +46,18 @@ from evalharness.metrics import (
     noop_reason,
     regression_precision_at_recall,
 )
-from evalharness.perturbations import ALL_PERTURBATIONS
+from evalharness.perturbations import ALL_PERTURBATIONS, get_perturbation
 from evalharness.report import emit_markdown, format_percent
 from evalharness.report_html import emit_html
-from evalharness.results import ExecutionInfo, build_results, error_record_from_exception, root_cause_type
+from evalharness.results import CostRecord, ExecutionInfo, build_results, error_record_from_exception, root_cause_type
 from evalharness.results_io import (
     RESULTS_FILENAME,
     PreviousResultsKept,
     previous_results_status,
     save_results,
 )
-from evalharness.types import EvalResult, PerturbationResult
+from evalharness.types import CostEstimate, EvalResult, PerturbationResult
+from evalharness.variants import build_variant
 
 
 DEFAULT_K_RUNS = 5
@@ -65,7 +69,8 @@ HTML_FILENAME = "reliability_report.html"
 app = typer.Typer(
     add_completion=False,
     pretty_exceptions_show_locals=False,
-    help="EvalHarness — measure AI answer-evaluator reliability.",
+    help="EvalGuard (evalharness) — test how reliable your LLM evaluator is: repeat-run noise, "
+    "sensitivity to harmless rewrites, and detection of real damage. Reliability is not correctness.",
 )
 console = Console()
 err_console = Console(stderr=True)
@@ -184,41 +189,49 @@ def _save_calibration(cal: Calibration, path: Path, recalibrate: bool) -> None:
         ) from exc
 
 
-def _prepare_calibration(
+def _load_existing_calibration(
     *,
     path: Path,
     recalibrate: bool,
-    evaluator: str,
     ev,
     reference_answers,
     k_runs: Optional[int],
     seed: int,
     seed_explicit: bool,
-) -> tuple[Calibration, int, Literal["computed", "loaded"]]:
-    """Reuse the calibration at ``path`` only if it provably matches this run; otherwise
-    compute one. An existing file is replaced only with --recalibrate.
+) -> Optional[Calibration]:
+    """The calibration at ``path`` if it exists, is not being replaced and provably matches
+    this run; ``None`` if a new one must be computed. A mismatch is an error, never a
+    silent recompute. The check is metadata-only: no evaluator is called."""
+    if not path.exists() or recalibrate:
+        return None
+    try:
+        cal = Calibration.load(path)
+    except ValueError as exc:
+        raise ValueError(f"{exc}\nThe file was not modified. Pass --recalibrate to replace it.") from exc
+    # An omitted --k-runs inherits the calibration's K instead of causing a mismatch.
+    requested = build_experiment_config(
+        ev, reference_answers, k_runs if k_runs is not None else cal.k_runs_per_answer, seed
+    )
+    try:
+        # Seeds are compared only if the user passed --seed; a generated seed never is.
+        cal.ensure_compatible(requested, compare_seed=seed_explicit)
+    except CalibrationIncompatible as exc:
+        raise ValueError(f"{exc}\n  The file was not modified. Pass --recalibrate to replace it.") from exc
+    console.print(f"[cyan]Using existing calibration[/cyan] from {path} (compatible with this run).")
+    return cal
 
-    The compatibility check is metadata-only: no evaluator is called until it passes.
-    Returns the calibration, how many evaluator calls computing it took (0 if it was
-    loaded) and whether it was ``"computed"`` or ``"loaded"``.
-    """
-    if path.exists() and not recalibrate:
-        try:
-            cal = Calibration.load(path)
-        except ValueError as exc:
-            raise ValueError(f"{exc}\nThe file was not modified. Pass --recalibrate to replace it.") from exc
-        # An omitted --k-runs inherits the calibration's K instead of causing a mismatch.
-        requested = build_experiment_config(
-            ev, reference_answers, k_runs if k_runs is not None else cal.k_runs_per_answer, seed
-        )
-        try:
-            # Seeds are compared only if the user passed --seed; a generated seed never is.
-            cal.ensure_compatible(requested, compare_seed=seed_explicit)
-        except CalibrationIncompatible as exc:
-            raise ValueError(f"{exc}\n  The file was not modified. Pass --recalibrate to replace it.") from exc
-        console.print(f"[cyan]Using existing calibration[/cyan] from {path} (compatible with this run).")
-        return cal, 0, "loaded"
 
+def _compute_calibration(
+    *,
+    path: Path,
+    recalibrate: bool,
+    evaluator: str,
+    reference_answers,
+    k_runs: Optional[int],
+    seed: int,
+) -> tuple[Calibration, int]:
+    """Run the noise-floor experiment and save it. Returns it and how many evaluator calls
+    it took. An existing file is replaced only with --recalibrate."""
     if path.exists():
         console.print(f"[yellow]--recalibrate:[/yellow] replacing the calibration at {path}.")
     else:
@@ -231,7 +244,108 @@ def _prepare_calibration(
         seed=seed,
     )
     _save_calibration(cal, path, recalibrate)
-    return cal, calibration_evaluator.calls, "computed"
+    return cal, calibration_evaluator.calls
+
+
+def _approve(ev, plan: CallPlan, *, yes: bool, estimate_only: bool,
+             accept_unknown_cost: bool = False) -> CostRecord:
+    """Show the run plan and cost estimate; return only once the run is approved.
+
+    An evaluator that declares ``makes_external_calls = False`` needs no approval. Any
+    other evaluator may be billed, so the user must confirm (or pass ``--yes``) before a
+    single call is made. ``--estimate`` shows the plan and stops with exit code 0. A
+    declined or unanswerable prompt exits with code 1 and makes no calls.
+
+    A billable evaluator that gives no cost estimate is refused outright: unknown is not
+    free, and neither a "y" nor ``--yes`` accepts an unknown cost. Only the separate,
+    explicit ``--accept-unknown-cost`` does, and that is recorded in the results.
+    """
+    external = requires_approval(ev)
+    estimate = estimate_cost(ev, plan.total)
+    if estimate is None and not external:
+        estimate = CostEstimate(amount=0.0, currency="USD",
+                                basis="the evaluator declares it makes no external calls")
+    console.print("[bold]Run plan[/bold]")
+    parts = []
+    if plan.calibration:
+        parts.append(f"calibration {plan.calibration}")
+    parts += [f"reference scoring {plan.reference_scoring}", f"variant scoring {plan.variant_scoring}"]
+    console.print(f"  Evaluator calls: [bold]{plan.total}[/bold] ({', '.join(parts)}). "
+                  "No automatic retries: a failed call is not repeated.")
+    if plan.calibration == 0:
+        console.print("  Calibration: reusing the compatible calibration file (no calls).")
+    if plan.no_op_variants:
+        console.print(f"  {plan.no_op_variants} variant(s) would be identical to their original "
+                      "and are not scored.")
+    if plan.unplannable_variants:
+        console.print(f"  [yellow]{plan.unplannable_variants} variant(s) could not be planned "
+                      "(a perturbation raised); the run will report it.[/yellow]")
+    if not external:
+        console.print("  External calls: none (the evaluator declares makes_external_calls = False).")
+    if estimate is not None:
+        console.print(f"  Estimated cost: [bold]{estimate.amount:.4f} {escape(estimate.currency)}[/bold] "
+                      f"— {escape(estimate.basis)}")
+        if external:
+            console.print("  This is the evaluator's own estimate, made before the run; it is not a bill.")
+    elif external:
+        console.print("  Estimated cost: [yellow]unknown[/yellow] — the evaluator gave no estimate "
+                      "(add estimate_cost to it). Unknown is not free.")
+    unknown = external and estimate is None
+    record = dict(
+        planned_calls=plan.total,
+        makes_external_calls=external,
+        unknown_cost_accepted=unknown and accept_unknown_cost,
+        **({} if estimate is None else dict(
+            estimated_amount=estimate.amount, currency=estimate.currency, basis=estimate.basis)),
+    )
+    if estimate_only:
+        console.print("[cyan]--estimate:[/cyan] nothing was run; no evaluator calls were made.")
+        raise typer.Exit(code=0)
+    if not external:
+        return CostRecord(approval="not_required", **record)
+    if unknown and not accept_unknown_cost:
+        console.print("[bold red]Refused:[/bold red] this evaluator may make billable calls and gave no "
+                      "cost estimate, so the cost is unknown. No evaluator calls were made. Add "
+                      "estimate_cost to the evaluator, or pass --accept-unknown-cost to run anyway "
+                      "(in addition to confirming, or --yes).")
+        raise typer.Exit(code=1)
+    if unknown:
+        console.print("  [yellow]Proceeding with an UNKNOWN cost (--accept-unknown-cost).[/yellow]")
+    if yes:
+        console.print("  Approved by --yes.")
+        return CostRecord(approval="confirmed_by_flag", **record)
+    try:
+        approved = typer.confirm(f"Make up to {plan.total} evaluator calls?", default=False)
+    except (typer.Abort, EOFError):
+        approved = False
+    if not approved:
+        console.print("[yellow]Not approved.[/yellow] No evaluator calls were made. Use --yes to "
+                      "approve non-interactively.")
+        raise typer.Exit(code=1)
+    return CostRecord(approval="confirmed", **record)
+
+
+def _dataset(demo: bool, answers: Optional[Path], dataset: Optional[Path]):
+    """Load the reference answers and say where they came from: ``(answers, source)``."""
+    chosen = [name for name, given in (("--demo", demo), ("--answers", answers is not None),
+                                       ("--dataset", dataset is not None)) if given]
+    if len(chosen) > 1:
+        raise ValueError(f"Choose one dataset source; got {' and '.join(chosen)}.")
+    if dataset is not None:
+        return load_dataset_from_dir(dataset), "directory"
+    if answers is not None:
+        return load_answers_from_dir(answers), "directory"
+    return load_demo_answers(), "demo"
+
+
+def _select_perturbations(names: Optional[str]) -> list:
+    """The perturbations to run: every registered one, or those named (comma-separated)."""
+    if names is None:
+        return list(ALL_PERTURBATIONS)
+    wanted = [n.strip() for n in names.split(",")]
+    if not all(wanted) or len(set(wanted)) != len(wanted):
+        raise ValueError("--perturbations needs distinct, non-empty names separated by commas.")
+    return [get_perturbation(n) for n in wanted]  # an unknown name raises KeyError
 
 
 def _echo_calibration(cal: Calibration) -> None:
@@ -248,8 +362,11 @@ def _echo_calibration(cal: Calibration) -> None:
 @app.command()
 @_handle_errors
 def calibrate(
-    evaluator: str = typer.Option("fixture", help="Evaluator name (fixture)."),
+    evaluator: str = typer.Option("fixture", help="'fixture' or your own evaluator as module:ClassName (see README)."),
     demo: bool = typer.Option(False, "--demo", help="Use bundled demo fixtures (implies evaluator=fixture)."),
+    dataset: Optional[Path] = typer.Option(None, "--dataset", help="Directory containing items.jsonl (default: the bundled demo answers)."),
+    yes: bool = typer.Option(False, "--yes", help="Approve the displayed call count and cost estimate without asking."),
+    accept_unknown_cost: bool = typer.Option(False, "--accept-unknown-cost", help="Allow a billable evaluator that gives no cost estimate to run. Without it such a run is refused."),
     out: Path = typer.Option(Path("./calibration.json"), help="Where to persist the calibration."),
     k_runs: int = typer.Option(DEFAULT_K_RUNS, min=2, help="Runs per reference answer (default 5, minimum 2)."),
     n_answers: Optional[int] = typer.Option(None, min=1, help="Reference answers to use (default: all bundled answers, minimum 1)."),
@@ -262,11 +379,13 @@ def calibrate(
     _require_overwrite_permission(out, recalibrate)
     seed = _resolve_seed(seed)
     ev = _CountingEvaluator(_calibration_evaluator(evaluator, seed))
-    answers = load_demo_answers()
+    answers, _ = _dataset(False, None, dataset)
     if n_answers is not None:
         if len(answers) < n_answers:
             console.print(f"[yellow]Warning:[/yellow] only {len(answers)} answers available; using all.")
         answers = answers[:n_answers]
+    _approve(ev, CallPlan(len(answers) * k_runs, 0, 0, 0, 0), yes=yes, estimate_only=False,
+             accept_unknown_cost=accept_unknown_cost)
     cal = _calibrate_safely(ev, answers, k_runs=k_runs, seed=seed)
     _echo_calibration(cal)
     _save_calibration(cal, out, recalibrate)
@@ -276,9 +395,14 @@ def calibrate(
 @app.command()
 @_handle_errors
 def run(
-    evaluator: str = typer.Option("fixture", help="Evaluator name."),
+    evaluator: str = typer.Option("fixture", help="'fixture' or your own evaluator as module:ClassName (see README)."),
     demo: bool = typer.Option(False, "--demo", help="Use bundled demo fixtures."),
-    answers: Optional[Path] = typer.Option(None, help="Directory of .txt answer files (one answer per file)."),
+    dataset: Optional[Path] = typer.Option(None, "--dataset", help="Directory containing items.jsonl: id, answer and optional question and reference_answer per line."),
+    answers: Optional[Path] = typer.Option(None, help="Legacy: directory of .txt answer files (one answer per file)."),
+    perturbations: Optional[str] = typer.Option(None, "--perturbations", help="Comma-separated perturbations to run (default: all four: paraphrase, typo_injection, dropped_clause, injected_false_fact)."),
+    estimate: bool = typer.Option(False, "--estimate", help="Show the call count and cost estimate, then stop. Makes no evaluator calls."),
+    yes: bool = typer.Option(False, "--yes", help="Approve the displayed call count and cost estimate without asking."),
+    accept_unknown_cost: bool = typer.Option(False, "--accept-unknown-cost", help="Allow a billable evaluator that gives no cost estimate to run. Without it such a run is refused."),
     report: Path = typer.Option(Path("./out"), help="Directory to write reliability_report.md, reliability_report.html and results.json into."),
     calibration_path: Path = typer.Option(Path("./calibration.json"), help="Calibration file to reuse (if compatible) or create."),
     k_runs: Optional[int] = typer.Option(None, min=2, help="Runs per reference answer. Computing: default 5. Reusing: omit to use the calibration's K; a different value is a mismatch."),
@@ -288,9 +412,11 @@ def run(
     """Run the full reliability harness end-to-end.
 
     Steps:
-      1. Load reference answers (from --answers dir, or demo fixtures)
+      1. Load reference answers (--dataset, legacy --answers, or the demo fixtures)
       2. Reuse the calibration if it provably matches (evaluator, K, answers); compute
          one if none exists; refuse to overwrite one unless --recalibrate
+      2b. Show the evaluator-call count and cost estimate and get approval (an evaluator
+         that may reach an external service is never run without it)
       3. Score every reference answer once
       4. Apply every registered perturbation to every reference answer
       5. Score every perturbed variant
@@ -304,8 +430,8 @@ def run(
     seed = _resolve_seed(seed)
     # Separate evaluators per phase: computing calibration must not change run-phase scores.
     ev = _CountingEvaluator(get_evaluator(evaluator, seed=derive_seed(seed, "evaluator", "run")))
-    use_demo = demo or answers is None
-    reference_answers = load_demo_answers() if use_demo else load_answers_from_dir(answers)
+    selected = _select_perturbations(perturbations)
+    reference_answers, dataset_source = _dataset(demo, answers, dataset)
 
     console.print(f"[bold]Loaded {len(reference_answers)} reference answers.[/bold]")
 
@@ -314,30 +440,48 @@ def run(
     results_path = report / RESULTS_FILENAME
     previous_status = previous_results_status(results_path)
 
-    cal, calibration_calls, calibration_source = _prepare_calibration(
+    cal = _load_existing_calibration(
         path=calibration_path,
         recalibrate=recalibrate,
-        evaluator=evaluator,
         ev=ev,
         reference_answers=reference_answers,
         k_runs=k_runs,
         seed=seed,
         seed_explicit=seed_explicit,
     )
+    plan = plan_calls(
+        reference_answers,
+        selected,
+        calibration_runs=None if cal is not None else (k_runs if k_runs is not None else DEFAULT_K_RUNS),
+        seed=seed,
+    )
+    cost = _approve(ev, plan, yes=yes, estimate_only=estimate, accept_unknown_cost=accept_unknown_cost)  # no evaluator call happens before this
+    if cal is not None:
+        calibration_calls, calibration_source = 0, "loaded"
+    else:
+        cal, calibration_calls = _compute_calibration(
+            path=calibration_path,
+            recalibrate=recalibrate,
+            evaluator=evaluator,
+            reference_answers=reference_answers,
+            k_runs=k_runs,
+            seed=seed,
+        )
+        calibration_source = "computed"
 
     _echo_calibration(cal)
 
     # From here a valid experiment exists (compatible calibration, loaded dataset), so a
     # failure is recorded in results.json instead of vanishing.
     experiment = build_experiment_config(ev, reference_answers, cal.k_runs_per_answer, seed)
-    scored = _score_everything(ev, reference_answers, seed)
+    scored = _score_everything(ev, reference_answers, seed, selected)
 
     def results_for(invariance, regression):
         return build_results(
             experiment=experiment,
             seed=seed,
             seed_explicit=seed_explicit,
-            dataset_source="demo" if use_demo else "directory",
+            dataset_source=dataset_source,
             calibration=cal,
             references=reference_answers,
             reference_evals=scored.reference_evals,
@@ -355,12 +499,13 @@ def run(
                     "reference_scoring": scored.reference_calls,
                     "variant_scoring": scored.variant_calls,
                 },
+                cost=cost,
             ),
-            perturbations=ALL_PERTURBATIONS,
+            perturbations=selected,
         )
 
     if scored.failure is not None:
-        _report_failure(scored, n_variants=len(reference_answers) * len(ALL_PERTURBATIONS),
+        _report_failure(scored, n_variants=len(reference_answers) * len(selected),
                         build=lambda: results_for(None, None), path=results_path)
         raise typer.Exit(code=1) from scored.failure  # exit code 1; the message is not printed
 
@@ -449,7 +594,7 @@ class _Scored:
     variant_calls: int = 0  # ... while scoring variants
 
 
-def _score_everything(ev: _CountingEvaluator, reference_answers, seed: int) -> _Scored:
+def _score_everything(ev: _CountingEvaluator, reference_answers, seed: int, perturbations=ALL_PERTURBATIONS) -> _Scored:
     """Score every reference answer once, then every perturbed variant that changed.
 
     Fail-fast, as before: the first failure stops the run. It is recorded as a safe
@@ -475,9 +620,9 @@ def _score_everything(ev: _CountingEvaluator, reference_answers, seed: int) -> _
 
     variants_start = ev.calls
     for a in reference_answers:
-        for pert in ALL_PERTURBATIONS:
+        for pert in perturbations:
             try:
-                perturbed = pert.apply(a, seed=derive_seed(seed, "perturbation", a.id, pert.name))
+                perturbed = build_variant(a, pert, seed)
                 reason = noop_reason(a, perturbed)
             except Exception as exc:
                 out.variant_calls = ev.calls - variants_start
