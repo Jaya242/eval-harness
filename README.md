@@ -4,6 +4,8 @@
 
 > **Reliability is not correctness.** EvalGuard measures stability and sensitivity. A grader can be perfectly consistent and consistently wrong. No number here shows its grades are right.
 
+**Agent skill:** a guided, approval-gated workflow that lets an AI coding agent run EvalGuard for you is listed on Agensi: [https://www.agensi.io/skills/llm-evaluator-reliability-engineer](https://www.agensi.io/skills/llm-evaluator-reliability-engineer).
+
 **Who it is for:** AI/ML and applied-AI engineers, LLM application and agent developers, AI startups and agencies, and researchers who use an LLM to score other models' answers and want to know whether those scores can be trusted.
 
 **What it does not do:** it is not a chatbot, a hosted service, a dashboard, a factuality checker or a replacement for LangSmith, DeepEval, Braintrust or MLflow. It does not tell you whether your grader is correct (human-verified reference scores are not supported yet), and it cannot sandbox the grader code you give it.
@@ -342,6 +344,8 @@ The generated `reliability_report.md` contains, in order:
 The HTML report shows the same record with charts: rate bars, the noise floor, the drift heatmap, an outcome breakdown, and reference-versus-variant scatter plots per criterion.
 
 ## Agent skill: LLM Evaluator Reliability Engineer
+
+The packaged skill is listed on Agensi: [https://www.agensi.io/skills/llm-evaluator-reliability-engineer](https://www.agensi.io/skills/llm-evaluator-reliability-engineer). The source of that skill is the folder described below.
 
 `skills/llm-evaluator-reliability-engineer/` is an agent skill (a `SKILL.md` workflow with references, an example and two helper scripts) that lets an AI coding agent run this harness as a guided, approval-gated workflow: inspect the project, check readiness, confirm a configuration with you, run **one** experiment into a fresh directory, validate the artifacts, and explain the results without overstating them. It uses the CLI described above and adds no evaluator, metric or scoring of its own.
 
