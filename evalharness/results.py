@@ -444,6 +444,40 @@ class ErrorRecord(_Model):
 EVALUATOR_CALL_KINDS = ("calibration", "reference_scoring", "variant_scoring")
 
 
+CostApproval = Literal["not_required", "confirmed", "confirmed_by_flag"]
+
+
+class CostRecord(_Model):
+    """The call count and cost estimate shown before the run, and how the run was approved.
+
+    ``estimated_amount``, ``currency`` and ``basis`` come from the evaluator's own
+    ``estimate_cost`` and are all present or all absent: absent means the evaluator gave
+    no estimate (the cost is unknown, not zero). They are an estimate made before the
+    run, not a bill. ``approval`` is ``not_required`` for an evaluator that declares it
+    makes no external calls, ``confirmed`` for an interactive yes, ``confirmed_by_flag``
+    for ``--yes``.
+    """
+
+    planned_calls: NonNegInt
+    makes_external_calls: bool
+    estimated_amount: FiniteFloat | None = Field(default=None, ge=0.0)
+    currency: str | None = Field(default=None, pattern=r"^[A-Za-z]{3,8}$")
+    basis: str | None = Field(default=None, min_length=1, max_length=300)
+    approval: CostApproval
+    # True only when a billable evaluator gave no estimate and the user passed
+    # --accept-unknown-cost. Absent in earlier files.
+    unknown_cost_accepted: bool = False
+
+    @model_validator(mode="after")
+    def _check(self) -> "CostRecord":
+        given = [self.estimated_amount is not None, self.currency is not None, self.basis is not None]
+        if any(given) and not all(given):
+            raise ValueError("estimated_amount, currency and basis must be given together.")
+        if self.basis is not None and any(ord(c) < 32 or ord(c) == 127 for c in self.basis):
+            raise ValueError("basis must be one line of printable text.")
+        return self
+
+
 class ExecutionInfo(_Model):
     """Volatile facts about this execution. Excluded from ``content_sha256``."""
 
@@ -452,6 +486,8 @@ class ExecutionInfo(_Model):
     calibration_source: Literal["computed", "loaded"]
     # Counts per kind of call; the keys are a fixed set (EVALUATOR_CALL_KINDS), never free text.
     evaluator_calls: dict[str, NonNegInt]
+    # Absent in files written before cost approval existed.
+    cost: CostRecord | None = None
 
     @model_validator(mode="after")
     def _check_timestamp(self) -> "ExecutionInfo":

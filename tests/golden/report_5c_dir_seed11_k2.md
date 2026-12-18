@@ -12,6 +12,8 @@ Generated: <masked>
 - **Invariance rate**: the share of meaning-preserving variants (harmless rewrites) whose score stayed within ε of the reference score on every criterion. ε is 3σ of the noise measured by scoring identical answers repeatedly, so a change inside ε cannot be told apart from the evaluator's own randomness. A low rate means harmless rewording moves the scores more than that noise.
 - **Regression precision @ recall = 0.90**: the evaluator is asked to flag variants whose meaning was damaged. The operating point is the highest flagging threshold whose recall reaches the target; precision is the share of flagged variants that really were meaning-changing. If the target recall is unachieved, no threshold catches enough of the damaged variants.
 - **What this does not show**: the figures describe stability and sensitivity on this answer set and these perturbation types only. A stable evaluator can still be consistently wrong, and a high score here is not proof that its grades are correct.
+- **Perturbations are controlled test cases**, not guaranteed quality changes: a paraphrase can shift meaning slightly, a typo can alter a word, and a dropped clause or injected fact may or may not matter for a given answer. A failed invariance check is a case to inspect, not proof that the evaluator is unreliable.
+- **Noise and tolerance**: each variant is compared with one reference score, and both are single noisy draws, so even a steady evaluator will leave the 3σ band on some variants by chance. σ is estimated from a few runs on a few answers and is rough when N or K is small. `--seed` fixes the harness's own randomness, not a remote model's.
 - **Sample size**: 9 variants were scored (6 meaning-preserving, 3 meaning-changing) from 3 reference answer(s); rates over a small number of variants are coarse.
 
 ## Experiment provenance
@@ -34,6 +36,7 @@ Generated: <masked>
   - `dropped_clause`: meaning-changing, expected to move `depth` down
   - `injected_false_fact`: meaning-changing, expected to move `facts` down
 - **Evaluator calls** (calls started in this run): calibration 6, reference scoring 3, variant scoring 9
+- **Cost and approval**: 18 planned evaluator calls; estimated 0.0000 USD before the run (local deterministic fixture; no external API calls); an estimate, not a bill; no approval needed: the evaluator declares no external calls.
 - **Versions**: <masked>
 - **Results checksum** (`content_sha256` of `results.json`): `97b225bbb1a944c9233e004270eebe39c6d4f10060795db878060b733e12fd42`
 

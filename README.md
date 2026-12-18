@@ -1,10 +1,56 @@
-# EvalHarness — LLM Judge Reliability Auditor
+# EvalGuard: LLM Evaluator Reliability Testing
 
-EvalHarness is an open-source command-line harness for measuring how reliable an AI answer-evaluator ("LLM judge") is. It does not grade answers itself. It runs *around* an evaluator and reports whether that evaluator's scores can be trusted.
+**Test the evaluator, not just the AI output.** EvalGuard is a local Python command-line tool that measures how reliable an LLM-based grader (an "LLM-as-a-judge") is: how much its scores wobble on identical input, whether harmless rewrites move them, and whether it notices real damage. You plug in your own grader as a small Python class; EvalGuard is not tied to any LLM provider and is not itself a judge. (The Python package and command are named `evalharness`.)
+
+> **Reliability is not correctness.** EvalGuard measures stability and sensitivity. A grader can be perfectly consistent and consistently wrong. No number here shows its grades are right.
+
+**Who it is for:** AI/ML and applied-AI engineers, LLM application and agent developers, AI startups and agencies, and researchers who use an LLM to score other models' answers and want to know whether those scores can be trusted.
+
+**What it does not do:** it is not a chatbot, a hosted service, a dashboard, a factuality checker or a replacement for LangSmith, DeepEval, Braintrust or MLflow. It does not tell you whether your grader is correct (human-verified reference scores are not supported yet), and it cannot sandbox the grader code you give it.
+
+## Quick start
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install .                                   # from a clone of this repository
+cd examples/byo_evaluator
+evalharness run --dataset dataset \
+  --evaluator local_demo_evaluator:LocalDemoEvaluator --seed 7 --k-runs 3
+```
+
+That uses a **local demonstration evaluator** (text heuristics plus noise; free; not an LLM) so you can see the workflow with no key. Then see [docs/quickstart.md](docs/quickstart.md), [connect your own evaluator](docs/custom-evaluator.md), the [dataset format](docs/dataset-format.md), the [metrics](docs/metrics.md), the [results.json schema](docs/results-schema.md) and the [demo guide](docs/demo.md) (including the exact steps for a real LLM judge, which needs your own credentials and approval of the cost).
+
+## Bring your own evaluator
+
+```python
+# my_evaluator.py
+from evalharness.types import EvalInput, EvalResult
+
+class MyEvaluator:
+    name = "my-grader"
+    identity = {"model": "my-model-id", "prompt_version": "1"}   # optional; what a calibration depends on
+
+    def evaluate(self, item: EvalInput) -> EvalResult:
+        # item.answer, item.question (or None), item.reference_answer (or None)
+        scores = call_your_llm(item)          # your code, your provider
+        return item.result(scores)            # four criteria, 0-10 each
+```
+
+```bash
+evalharness run --dataset ./dataset --evaluator my_evaluator:MyEvaluator
+```
+
+- **Isolation.** Your evaluator receives only the answer, the question and the reference answer, through one frozen `EvalInput` object, identically for originals and perturbed variants. It never receives the perturbation name or description, an original-or-variant flag, expected outcomes, the dataset id, calibration data or harness metadata. Each call gets a new opaque id.
+- **Trust.** `--evaluator module:Class` imports and runs your code **inside EvalGuard's process**, with your permissions, environment and network. It is not sandboxed. Load only code you trust.
+- **Dataset.** `--dataset DIR` reads `DIR/items.jsonl` (`id` and `answer` required; `question` and `reference_answer` optional). See [docs/dataset-format.md](docs/dataset-format.md). Legacy `--answers DIR` of `.txt` files still works.
+- **Cost approval.** An evaluator that may call an external service is never run before EvalGuard prints the exact number of calls and the evaluator's own cost estimate and you confirm (or pass `--yes`). `--estimate` prints the plan and stops. A billable evaluator with no estimate has an *unknown cost*: it is shown as unknown, never free, and the run is **refused** unless you also pass `--accept-unknown-cost` (a "y" or `--yes` alone is not enough; the override is recorded in the results). There are no automatic retries.
+- **Credentials.** Use environment variables (`export ANTHROPIC_API_KEY=...` in your own shell). EvalGuard never reads, prints, logs or stores them.
+
+Full guide: [docs/custom-evaluator.md](docs/custom-evaluator.md).
 
 ## Overview
 
-Teams increasingly use LLMs to score free-text answers: essays, exam responses, support replies. A judge is only useful if its scores mean something, and that is rarely checked. EvalHarness measures three failure modes:
+Teams increasingly use LLMs to score free-text answers: essays, exam responses, support replies. A judge is only useful if its scores mean something, and that is rarely checked. EvalGuard measures three failure modes:
 
 | Problem | Question it answers |
 |---|---|
@@ -12,7 +58,7 @@ Teams increasingly use LLMs to score free-text answers: essays, exam responses, 
 | **Inconsistency under harmless changes** | If I paraphrase an answer or add realistic typos without changing its meaning, does the score stay within the noise floor? |
 | **Missed degradation** | If I drop an analytical clause or corrupt a fact, does the score move in the expected direction, by enough to be flagged? |
 
-Without the noise floor you cannot tell "the evaluator noticed something" from "the evaluator is just stochastic". Without separating *meaning-preserving* from *meaning-changing* perturbations, one aggregate number can hide a real regression behind an unrelated improvement. EvalHarness keeps those groups separate.
+Without the noise floor you cannot tell "the evaluator noticed something" from "the evaluator is just stochastic". Without separating *meaning-preserving* from *meaning-changing* perturbations, one aggregate number can hide a real regression behind an unrelated improvement. EvalGuard keeps those groups separate.
 
 The bundled rubric has four criteria, each scored 0–10: `understanding`, `structure`, `facts`, `depth`. The bundled demo answers are UPSC-style essay answers.
 
@@ -43,7 +89,8 @@ Load answers → Calibrate evaluator → Score original answers
    → Calculate metrics → Write results.json → Write reports
 ```
 
-1. **Load answers** — the 12 bundled demo answers, or a directory of `.txt` files (one answer per file, filename stem = answer id). Files must be non-empty UTF-8.
+1. **Load answers** — a JSONL dataset (`--dataset`), a directory of `.txt` files (`--answers`; one answer per file, filename stem = answer id) or the 12 bundled demo answers. Text must be non-empty UTF-8.
+   **Plan and approve** — after the calibration check and before any evaluator call, the exact call count and the evaluator's cost estimate are shown and (for a possibly billable evaluator) approved.
 2. **Calibrate** — if the calibration file exists, it is loaded, validated and reused only if it provably matches this run (see *Calibration reuse and compatibility*); an incompatible file stops the run. If it does not exist, the noise-floor experiment runs now and the result is saved. An existing file is never replaced unless you pass `--recalibrate`.
 3. **Score originals** — each reference answer is scored once.
 4. **Perturb and screen** — every registered perturbation is applied to every reference answer (12 answers × 4 perturbations = 48 candidate variants in demo mode). Variants that did not actually change the answer are skipped (see below).
@@ -87,7 +134,10 @@ The two reports are renderings of that record and compute no metric of their own
 
 ```
 evalharness/
-├── cli.py            Typer CLI: `calibrate` and `run` commands
+├── cli.py            Typer CLI: `calibrate` and `run` commands, cost approval
+├── cost.py           call-count plan and evaluator cost estimates
+├── variants.py       builds a perturbed variant while keeping its question/reference
+├── evaluators/custom.py  loads `module:Class` and enforces the EvalInput boundary
 ├── __main__.py       enables `python -m evalharness`
 ├── types.py          Pydantic models: Answer, EvalResult, CriterionScore,
 │                     PerturbedAnswer (validates MUTATE/PRESERVE tags),
@@ -128,35 +178,33 @@ skills/               the agent skill `llm-evaluator-reliability-engineer`
 | `dropped_clause` | mutate → `depth` ↓ | Removes the first sentence containing a discourse marker (falls back to the last sentence) |
 | `injected_false_fact` | mutate → `facts` ↓ | Alters one number: a year if there is one, otherwise a percentage, otherwise an integer |
 
-New evaluators and perturbations plug in through the `Evaluator` and `Perturbation` protocols. There is no automatic discovery: perturbations are registered in `perturbations/registry.py`, and an evaluator needs a branch added by hand to `get_evaluator()` in `evaluators/__init__.py`. An evaluator may also expose an `identity` mapping (what a calibration depends on, such as a model id and prompt hash) and `seedable = True`.
+Evaluators plug in through `--evaluator module:ClassName` (no source change needed; see above). Perturbations are registered in `perturbations/registry.py`.
 
 ## Installation
 
-Python 3.10 or newer is the declared minimum (`requires-python`); the project has been tested on Python 3.14.7 only. From the repository root:
+Python 3.10 or newer is declared (`requires-python`). Tested: Python 3.11, 3.12 and 3.14 (full test suite, plus an install of the built wheel into a clean virtual environment on each). Python 3.10 and 3.13 are declared-compatible but have **not** been tested. Not published to PyPI. Install from GitHub (needs git), pinned to a release tag, or from a clone:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
+pip install "git+https://github.com/Jaya242/eval-harness@v0.1.0"
+# or, from a clone of this repository:
+pip install .            # users: runtime dependencies pydantic, rich, typer
+pip install -e ".[dev]"  # contributors: adds pytest
 ```
 
-`pip install -e .` installs the runtime dependencies (`pydantic`, `rich`, `typer`) and the `evalharness` command. The `[dev]` extra adds `pytest`.
+`python -m evalharness ...` works as well as the `evalharness` command.
 
-## Quick start
-
-No API key or network access is needed for demo mode.
+## Running an experiment
 
 ```bash
-evalharness --help                         # list commands
-evalharness calibrate --demo --seed 7      # noise-floor experiment; writes ./calibration.json
-evalharness run --demo --seed 7 --report ./out
-                                           # full pipeline; writes ./out/results.json,
-                                           # ./out/reliability_report.md and ./out/reliability_report.html
+evalharness run --demo --seed 7 --report ./out                      # built-in fixture, no key
+evalharness run --dataset ./dataset --evaluator my_evaluator:MyEvaluator \
+    --seed 1 --k-runs 5 --report ./out --calibration-path ./cal.json
+evalharness run --dataset ./dataset --evaluator my_evaluator:MyEvaluator --estimate   # plan only, no calls
 ```
 
-`python -m evalharness ...` works as well, and is the safer form if the `evalharness` command is not on your `PATH`. Open the Markdown report with any Markdown viewer and the HTML report in a browser, for example `open ./out/reliability_report.html` on macOS. By default `run` reads and writes `./calibration.json` and `./out`; pass `--report` and `--calibration-path` to keep each experiment in its own directory (create that directory first: the CLI does not create the calibration file's parent).
-
-To audit your own evaluator, add an adapter (see *Architecture*: evaluators plug in through the `Evaluator` protocol) and pass `--evaluator NAME --answers DIR` instead of `--demo`. Every evaluator call counts, and a remote one may cost money: with N answers and K runs, a new calibration costs N × K calls, plus N for the originals and at most 4 × N for the variants. **If you pass neither `--demo` nor `--answers`, the CLI silently uses the bundled demo answers, whichever evaluator you name**, so always pass `--answers` when you mean your own data.
+Outputs, in `--report` (default `./out`): `results.json` (machine-readable, [schema](docs/results-schema.md)), `reliability_report.md` and `reliability_report.html`. Open the HTML in a browser or the Markdown in any viewer. Each report lists the evaluator identity, dataset fingerprint, seed, configuration, call counts, the cost estimate and how it was approved, noise floor, invariance and regression results per perturbation, individual outcomes, skipped variants, failures and the statistical caveats. A failed run writes a partial `results.json` with `status: "failed"` and no reports; it never replaces an earlier completed one.
 
 ## Configuration
 
@@ -164,30 +212,60 @@ To audit your own evaluator, add an adapter (see *Architecture*: evaluators plug
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--evaluator` | `fixture` | Evaluator to calibrate (only `fixture` is bundled) |
+| `--evaluator` | `fixture` | `fixture` or `module:ClassName` |
 | `--demo` | off | Use the fixture evaluator (overrides `--evaluator`) |
+| `--dataset` | bundled demo | Directory containing `items.jsonl` |
+| `--yes` | off | Approve the displayed call count and cost estimate without asking |
+| `--accept-unknown-cost` | off | Allow a billable evaluator with no cost estimate to run (otherwise refused) |
 | `--out` | `./calibration.json` | Where to save the calibration |
 | `--k-runs` | `5` | Runs per reference answer (minimum 2) |
-| `--n-answers` | all bundled answers | Number of bundled reference answers to use (minimum 1) |
-| `--seed` | random | Seed for a reproducible calibration (0 or more); a random one is printed if omitted |
-| `--recalibrate` | off | Replace `--out` if it already exists (otherwise an existing file stops the command) |
+| `--n-answers` | all | Number of answers to use (minimum 1) |
+| `--seed` | random | Seed (0 or more); a random one is printed if omitted |
+| `--recalibrate` | off | Replace `--out` if it already exists |
 
 ### `evalharness run`
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--evaluator` | `fixture` | Evaluator to audit (only `fixture` is bundled) |
+| `--evaluator` | `fixture` | `fixture` or `module:ClassName` (see above) |
 | `--demo` | off | Use the fixture evaluator and the bundled demo answers |
-| `--answers` | none | Directory of `.txt` answers (one per file); ignored if `--demo` is set |
-| `--report` | `./out` | Directory for `results.json`, `reliability_report.md` and `reliability_report.html` (created if missing) |
-| `--calibration-path` | `./calibration.json` | Calibration file to reuse if it provably matches, or to create if missing (its parent directory must exist) |
-| `--k-runs` | `5` | Runs per answer if a calibration is computed (minimum 2); when reusing one, omit it to inherit the calibration's K |
-| `--seed` | random | Seed for a reproducible run (0 or more); if given, it is also checked against the calibration's recorded seed |
-| `--recalibrate` | off | Replace an existing calibration file instead of reusing it or stopping on a mismatch |
+| `--dataset` | none | Directory containing `items.jsonl` |
+| `--answers` | none | Legacy: directory of `.txt` answers. `--demo`, `--dataset` and `--answers` are mutually exclusive; with none, the demo answers are used |
+| `--perturbations` | all four | Comma-separated subset of `paraphrase,typo_injection,dropped_clause,injected_false_fact` |
+| `--estimate` | off | Show the call count and cost estimate, then stop; makes no evaluator calls |
+| `--yes` | off | Approve the displayed, *known* estimate without prompting (recorded in results) |
+| `--accept-unknown-cost` | off | Allow a billable evaluator that gave no cost estimate to run. Without it such a run is refused with zero calls |
+| `--report` | `./out` | Output directory (created if missing) |
+| `--calibration-path` | `./calibration.json` | Calibration file to reuse if it provably matches, or to create (its parent directory must exist) |
+| `--k-runs` | `5` | Runs per answer when computing a calibration (minimum 2); omit to inherit a reused calibration's K |
+| `--seed` | random | Seed (0 or more); if given, also checked against a reused calibration's seed |
+| `--recalibrate` | off | Replace an existing calibration instead of reusing it or stopping on a mismatch |
 
-The target recall (0.9) is a constant in `metrics.py`, not a CLI option.
+The target recall (0.9) and ε = 3σ are fixed definitions, not options.
 
-**Errors and exit codes.** A value below a minimum (`--k-runs 1`, `--n-answers 0` or negative, a negative `--seed`) is rejected as a usage error with exit code 2 before anything runs. Other expected failures (an empty, missing, blank or non-UTF-8 answer file, a corrupt, invalid or incompatible calibration file, a `results.json` in the report directory that is not a results file, an unknown evaluator, malformed evaluator output, an evaluator exception) print a one-line error message and exit with code 1, without a traceback. A run that fails after the experiment started also writes a partial `results.json` (status `failed`) and no reports, and never replaces an earlier *completed* `results.json` in the same directory.
+**Errors and exit codes.** Usage errors (a value below a minimum, a negative seed) exit 2 before anything runs. Expected failures (a bad dataset or calibration file, an unknown evaluator or perturbation, a module that cannot be imported, an invalid evaluator interface, malformed evaluator output, an evaluator exception, a declined approval) print a one-line message and exit 1 without a traceback. Messages about evaluator or import failures show the exception *type* only, because the text can contain model output or credentials.
+
+## Troubleshooting
+
+| Message | Meaning / fix |
+|---|---|
+| `Module 'x' was not found` | Run from the directory containing `x.py`, or install the package. |
+| `has no evaluate(self, item) method` / `no attribute 'Cls'` | Check the class name and that `evaluate` exists. |
+| `Constructing ... raised TypeError` | The constructor must take no arguments (or only `seed=` if `seedable = True`). |
+| `evaluator_name must be a short label` | `name`/`identity` must be short plain labels with no URLs, paths or credential-like text. |
+| `calibration failed (invalid_evaluator_output ...)` | Your evaluator returned something other than an `EvalResult` with exactly the four criteria, finite, 0-10. Use `item.result({...})`. |
+| `Calibration is incompatible with this run` | Evaluator identity, K, dataset or seed changed. Re-run with `--recalibrate`, or a different `--calibration-path`. |
+| `Not approved. No evaluator calls were made.` | You declined or there was no input. Use `--yes` to approve non-interactively. |
+| `Refused: ... gave no cost estimate` | Your billable evaluator has no `estimate_cost` (or returned `None`), so the cost is unknown and no calls were made. Add `estimate_cost`, or pass `--accept-unknown-cost` knowingly. |
+| `All calibration epsilon values are 0` | Every repeat gave identical scores (deterministic or cached), so any change counts as drift. The invariance rate is not meaningful. |
+| `items.jsonl line N: ...` | A dataset error; N and the field name are given, the answer text is not. |
+
+## Security and privacy
+
+- Custom evaluators run **in-process and unsandboxed**; you are responsible for the code you load. Importing it can run arbitrary code.
+- EvalGuard makes **no network calls itself** (the package has no HTTP dependency). Network access happens only inside the evaluator you supply.
+- Credentials are never read, printed, logged, saved or put in reports by EvalGuard; error output withholds exception text for evaluator and import failures. `results.json` stores no answer text and no paths. Do not put secrets in `name`, `identity` or `basis` (they are validated, but heuristically).
+- A calibration file and `results.json` are plain files you can inspect. The checksum guards against accidents, not tampering.
 
 ## Understanding the metrics
 
@@ -206,7 +284,7 @@ The target recall (0.9) is a constant in `metrics.py`, not a CLI option.
 
 **Recall** = TP / (TP + FN). **Precision** = TP / (TP + FP), reported as 0 when nothing is flagged.
 
-**Operating point.** EvalHarness sweeps the threshold and reports the one with the *smallest* recall that still meets the 0.9 target, which gives the best precision among qualifying points. If no threshold reaches 0.9, the report marks the target **unachieved** and shows the maximum achievable recall and the precision there. It never reports a recall below target as if it met it. TP, FP, FN, precision, recall and the "missed" list are all computed from the variants actually flagged at the reported threshold.
+**Operating point.** EvalGuard sweeps the threshold and reports the one with the *smallest* recall that still meets the 0.9 target, which gives the best precision among qualifying points. If no threshold reaches 0.9, the report marks the target **unachieved** and shows the maximum achievable recall and the precision there. It never reports a recall below target as if it met it. TP, FP, FN, precision, recall and the "missed" list are all computed from the variants actually flagged at the reported threshold.
 
 **Variant identity.** Each (reference answer, perturbation) pair must appear exactly once, because that is what the pipeline produces: one variant per answer per registered perturbation. The metric functions raise an error on a repeated pair instead of counting it twice. Records are never silently deduplicated. Several variants of the same perturbation per answer (for example, multiple seeds) are not supported.
 
@@ -275,15 +353,15 @@ The HTML report shows the same record with charts: rate bars, the noise floor, t
 | `scripts/preflight.py` | read-only readiness checks (installation, CLI options, answers, report and calibration paths, symlinks, call estimate); standard library only |
 | `scripts/summarize_results.py` | loads `results.json` through the project's own validation and checksum, then prints only stored values; exit codes 0 to 6 (0 completed and verified, 1 failed run, 2 usage error, 3 unusable file, 4 invalid content, 5 checksum mismatch, 6 package not importable) |
 
-**Prerequisites.** `evalharness` installed in the Python environment the agent will use (see *Installation*; the skill never installs it for you), and a shell. Python 3.10 or newer is the declared minimum; the project has been tested on Python 3.14.7 only. The bundled `fixture` evaluator needs no network access or credentials; an adapter you add yourself may.
+**Prerequisites.** `evalharness` installed in the Python environment the agent will use (see *Installation*; the skill never installs it for you), and a shell. Python 3.10 or newer is declared; tested on 3.11, 3.12 and 3.14. The bundled `fixture` evaluator needs no network access or credentials; an adapter you add yourself may.
 
 **Installation.** Copy or symlink the `skills/llm-evaluator-reliability-engineer/` directory into a skills location your agent reads. Using the same folder name as the `name` in `SKILL.md` (`llm-evaluator-reliability-engineer`) is recommended. For Claude Code that is `~/.claude/skills/llm-evaluator-reliability-engineer/` (all projects) or `.claude/skills/llm-evaluator-reliability-engineer/` (one project). Where a platform delivers the scripts as text instead of as a folder, they are self-contained: write one unchanged to a temporary file and run it with `python -I`.
 
-**Supported evaluators.** `fixture` only (offline; it verifies that the harness works, never your own evaluator). Auditing any other evaluator means adding a hand-written branch to `get_evaluator()`; the skill documents that as an advanced change and will only propose it, with the exact diff, for your approval.
+**Supported evaluators.** The offline `fixture` (it verifies that the harness works, never your own evaluator) and your own evaluator as `--evaluator module:ClassName`. The skill's helper scripts accept that form but never import or run it, and the skill will not run one without your confirmation that you wrote or reviewed it, the exact call count and cost from `run --estimate`, and your decision on any unknown cost.
 
-**What it will not do without you.** Run a paid or remote evaluator, which means a custom adapter (it shows the call estimate and the exact answers directory first), install anything, use `--recalibrate`, or overwrite or delete files. It always writes into a new directory, runs each experiment once, and treats a run as successful only if the CLI exits 0, all three artifacts exist and the summarizer verifies `results.json`. It reports consistency and sensitivity on your answer set, never whether an evaluator is correct, and it relays which parts of the summary are covered by the checksum.
+**What it will not do without you.** Run a custom evaluator (it shows the exact call count, cost estimate and dataset directory from `--estimate` first, and never adds `--yes` or `--accept-unknown-cost` itself), install anything, use `--recalibrate`, or overwrite or delete files. It always writes into a new directory, runs each experiment once, and treats a run as successful only if the CLI exits 0, all three artifacts exist and the summarizer verifies `results.json`. It reports consistency and sensitivity on your answer set, never whether an evaluator is correct, and it relays which parts of the summary are covered by the checksum.
 
-**Limitations.** Only the offline `fixture` workflow has been exercised; the skill's checks and tests do not cover any custom adapter, and its preflight recognizes only `--evaluator fixture` (for an adapter, preflight checks the environment only and does not validate the adapter, which needs its own testing). The skill supports only the fixed four-criterion rubric and the four built-in perturbations. The skill's tests (`tests/test_skill_preflight.py`, `tests/test_skill_summarize_results.py`) run offline. The upload package for a marketplace is a ZIP of exactly the eight files in that folder; the ZIP is a build artifact and is not committed.
+**Limitations.** Only the offline `fixture` workflow has been exercised end to end by an agent. The skill's scripts and tests cover environment, path, dataset-file and results checks; no test covers a custom evaluator running under an agent. The skill supports only the fixed four-criterion rubric and the four built-in perturbations. The skill's tests (`tests/test_skill_preflight.py`, `tests/test_skill_summarize_results.py`) run offline. The upload package for a marketplace is a ZIP of exactly the eight files in that folder; the ZIP is a build artifact and is not committed.
 
 ## Testing
 
@@ -298,27 +376,20 @@ The suite covers calibration validation and methodology, calibration compatibili
 
 ### Current limitations
 
-- **Demo runs are only reproducible with a seed.** A `fixture` run with `--seed` repeats exactly. Without `--seed` a random seed is chosen (and printed), so consecutive runs differ. An evaluator that cannot be seeded cannot be made repeatable. Treat demo output as a demonstration, not a benchmark.
-- **Small samples.** Demo mode has 12 answers, so 24 preserving and 24 meaning-changing variants. No confidence intervals are computed, so small differences are not statistically meaningful.
-- **Calibration CLI scope.** `calibrate` only uses the bundled demo answers (`--n-answers` selects how many); it has no `--answers` option. `run` computes or reuses a calibration for the answers it is given, and refuses a saved one that does not match; use `--recalibrate` to replace it.
-- **Late failure on an unwritable calibration path.** The CLI does not create the parent directory of `--calibration-path`. If that directory is missing or not writable, `run` reports a clean error, but only after the noise-floor experiment has already run. Create the directory first.
-- **Fixed perturbation set.** `run` always applies all four perturbations; there is no CLI option to select them. They are English-oriented heuristics: synonym substitution, a marker-word list for clauses, and numeric edits for false facts.
-- **One variant per answer per perturbation.** Variants are identified by (reference answer id, perturbation name), and repeats are rejected. Multiple seeds of the same perturbation on one answer are not supported.
-- **No-op detection is text-based.** A variant counts as a no-op only if its text is identical to the original or the perturbation tagged it with `identity_fallback`. A trivial change (for example, extra whitespace) counts as a real change.
-- **Single target recall.** The 0.9 target is hard-coded, and all shipped meaning-changing perturbations expect a score *decrease*.
-- **No retry for remote evaluators.** The harness does no retry, back-off or rate-limit handling: one evaluator error, or one invalid response (for example an out-of-range score), ends the run with an error. A partial `results.json` (status `failed`) is written, but there are no reports and no way to resume.
-- **Output.** `results.json`, the Markdown report and the HTML report. There is no CSV or other export, `results.json` is a summary that deliberately stores no answer text, and its checksum guards against accidental change, not tampering.
+- **Consistency is not correctness.** Nothing here validates the grader's grades against human judgement.
+- **Invariance has a built-in false-violation floor.** Each variant is compared with a single original score and both are noisy draws, so even a steady evaluator exceeds a 3σ band on some variants by chance. There is no null-perturbation control yet; treat a low rate as a lead to inspect, not a verdict.
+- **Small samples; rough σ.** No confidence intervals. σ is estimated from N×K scores.
+- **Perturbations are heuristics** (English-oriented synonym, marker-word and number edits) and are test cases, not guaranteed meaning-preserving or quality-changing edits. Some answers cannot be perturbed; those variants are skipped and listed.
+- **Remote models are not deterministic;** `--seed` fixes only EvalGuard's own randomness and a seedable evaluator's.
+- **Unsandboxed in-process evaluators; adapter-owned timeouts.** There is no command/subprocess adapter, no worker-thread timeout and no EvalGuard retry or rate-limit handling: one failed call ends the run (a partial `results.json` is kept, no resume).
+- **Cost estimates come only from your evaluator,** are made before the run, and are not bills. The call count is exact for the plan, but a retry or extra call inside your evaluator is not counted unless your estimate includes it.
+- **Fixed four-criterion rubric and fixed perturbation set** (a subset can be chosen); one variant per answer per perturbation; a single 0.9 target recall; all meaning-changing perturbations expect a score decrease.
+- **Not verified:** the shipped Anthropic example has not been run against the live API. Python 3.10 and 3.13 are untested. Windows is untested. The skill's workflow documents `--evaluator module:Class` and cost approval but has not been exercised by an agent against a real custom evaluator.
+- **Output.** `results.json`, Markdown and HTML only; no CSV; no run-to-run comparison command.
 
 ### Not implemented (ideas, not commitments)
 
-These are directions suggested by the limitations above. None exists in the code today.
-
-- Retry with back-off for remote evaluators, and resuming a failed run from its partial results.
-- Choosing perturbations from the CLI, and additional perturbation types.
-- A `calibrate` command that accepts `--answers` (today `run` calibrates on whatever answers it is given).
-- Support for several variants of one perturbation per answer.
-- Confidence intervals on the headline metrics.
-- An adapter for a production evaluator endpoint.
+Run comparison (`compare`), a null-perturbation control for invariance, human-verified reference scores, a command/subprocess adapter, retry with back-off and resume, confidence intervals, more perturbation types, publication to PyPI.
 
 ## License
 
