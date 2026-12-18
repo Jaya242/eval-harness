@@ -149,6 +149,7 @@ def test_malformed_evaluator_output_is_reported_with_answer_and_context(tmp_path
 
     class Broken:
         name = "broken"
+        makes_external_calls = False  # a local double: no cost approval needed
 
         def evaluate(self, answer):
             from evalharness.evaluators.fixture import FixtureEvaluator

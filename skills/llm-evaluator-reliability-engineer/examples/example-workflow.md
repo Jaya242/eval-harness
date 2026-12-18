@@ -18,12 +18,12 @@ mkdir -p runs/demo-seed7
 ```
 
 ```
-EvalHarness preflight (read-only: no files created or changed, no API calls)
+EvalGuard (evalharness) preflight (read-only: no files created or changed, no API calls)
 [PASS] Python 3.14.7 meets the declared minimum 3.10 (declared, not a claim that this version was tested). ...
 [PASS] evalharness 0.1.0 is installed for this interpreter.
 [WARN] The `evalharness` command is not on PATH; use `python -m evalharness` with this interpreter instead.
-[PASS] `evalharness run` is accessible and lists all 8 options this skill uses.
-[PASS] `evalharness calibrate` is accessible and lists all 7 options this skill uses.
+[PASS] `evalharness run` is accessible and lists all 13 options this skill uses.
+[PASS] `evalharness calibrate` is accessible and lists all 10 options this skill uses.
 [PASS] Evaluator `fixture`: offline, no credentials, no remote calls. A fixture run checks the harness only, ...
 [PASS] Using the bundled demo answers (N = 12).
 [INFO] Estimated evaluator calls for N = 12, K = 5: new calibration 60 (0 if an existing compatible calibration is reused) + 12 scoring the references + at most 48 scoring variants. ...
@@ -44,6 +44,10 @@ Exit 0, no FAIL. The one WARN is explained to the user and handled: the commands
 
 ```
 Loaded 12 reference answers.
+Run plan
+  Evaluator calls: 120 (calibration 60, reference scoring 12, variant scoring 48). No automatic retries: a failed call is not repeated.
+  External calls: none (the evaluator declares makes_external_calls = False).
+  Estimated cost: 0.0000 USD — local deterministic fixture; no external API calls
 No calibration found — running noise-floor experiment now.
       Noise floor for fixture (N=12, K=5)
  Criterion      σ (noise)  ε (3σ tolerance)
@@ -105,6 +109,7 @@ Stored, NOT covered by the checksum (execution metadata and provenance; shown as
   Evaluator calls recorded: calibration=60, reference_scoring=12, variant_scoring=48 (total 120)
   Generated: 2026-12-15T20:18:01+00:00; duration 0.0 s
   Harness version: 0.1.0; Python version: 3.14.7
+  Cost and approval: 120 planned calls; estimated 0.0000 USD before the run (local deterministic fixture; no external API calls); an estimate, not a bill; approval not_required
 
 Everything below this line (variants, headline metrics, warnings, ...) is derived from checksum-covered content.
 Variants: 12 reference(s) x 4 perturbation(s) = 48 variants: scored 48, skipped 0, errors 0, not attempted 0
@@ -122,7 +127,7 @@ What the agent tells the user, in the required shape:
 - **Confirmed (this is what the demo shows):** the harness is installed, the run completed, `results.json` passed schema and checksum verification, and the Markdown and HTML reports were written. Those are the only conclusions the demo supports.
 - **Not shown:** anything about the user's evaluator, credentials, rubric or data. The `fixture` evaluator is simulated and imperfect on purpose, so its 62.5% invariance and unachieved 0.90 recall are properties of the fixture, not findings.
 - **Caveats to relay verbatim in substance:** the calibration source, call counts, generated time, duration and the two version labels are stored values *not* covered by the checksum; labels (ids, names) are shown as stored and the user should review them before sharing the output; N = 12 is a small sample, no confidence intervals exist, and one run is one data point; the summarizer cannot see the CLI exit code or the report files, which the agent checked itself.
-- **Next step (suggested, not done):** to audit a real evaluator, collect the user's reference answers, confirm the dataset, state the call estimate (for N answers and K runs: N × K + N + at most 4N calls), and get explicit approval before any live run.
+- **Next step (suggested, not done):** to audit a real evaluator, collect the user's reference answers, confirm the dataset, run `--estimate` and show its exact call count and cost estimate, and get explicit approval before any live run (an unknown cost is refused unless the user chooses `--accept-unknown-cost`).
 
 ## 6. What would have changed the outcome
 
@@ -133,4 +138,4 @@ What the agent tells the user, in the required shape:
 | Exit code 1 from `run` | The agent runs the summarizer: exit 1 means a failed run with partial results and no reports. It reports that and asks before any rerun (see `references/troubleshooting.md`) |
 | Summarizer exit 5 | Checksum mismatch: no numbers are presented |
 | The skill folder is not on disk | Write each script unchanged to a temporary file, run `<python> -I <temporary-script> <same arguments>`, remove the file; use absolute project paths if the working directory is unknown |
-| A custom adapter instead of `fixture` (advanced; not covered by this example) | Same steps, plus: confirm `--answers` explicitly (omitting it would run the demo answers instead of the user's), show the call estimate, and get approval before any paid or remote call |
+| A custom `module:ClassName` evaluator instead of `fixture` (advanced; not covered by this example) | Same steps, plus: confirm `--dataset` explicitly (omitting it would run the demo answers instead of the user's), confirm the user wrote or reviewed the evaluator (it runs in-process, unsandboxed), run `--estimate` and show the exact call count and cost, and get approval before any call. A cost the evaluator cannot estimate is refused unless the user accepts it |

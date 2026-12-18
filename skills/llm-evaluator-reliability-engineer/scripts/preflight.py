@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only preflight for an EvalHarness reliability run.
+"""Read-only preflight for an EvalGuard (evalharness) reliability run.
 
 Checks, before any evaluator call is made, that the environment and the planned paths
 look safe for ``evalharness run``. It reports PASS, WARN or FAIL lines and exits 1 if any
@@ -13,7 +13,7 @@ logs or transmits the value of any environment variable. Standard library only. 
 ``PYTHONPATH`` is ignored) with bytecode writing off and credential-like environment
 variables removed.
 
-Paths: project paths (``--answers``, ``--report``, ``--calibration-path``) are resolved
+Paths: project paths (``--dataset``, ``--answers``, ``--report``, ``--calibration-path``) are resolved
 against the current working directory, exactly as ``evalharness run`` would resolve them.
 This script reads no other file of this skill, so it works from any working directory:
 call it by its full path, with the Python interpreter of the environment where
@@ -24,7 +24,7 @@ Usage examples (``<skill-dir>`` is the directory that contains SKILL.md):
   python <skill-dir>/scripts/preflight.py --demo --report runs/demo-seed7 \\
       --calibration-path runs/demo-seed7/calibration.json
 
-  python <skill-dir>/scripts/preflight.py --answers path/to/answers \\
+  python <skill-dir>/scripts/preflight.py --dataset path/to/dataset --evaluator my_module:MyEvaluator \\
       --k-runs 5 --report runs/audit-seed7 --calibration-path runs/audit-seed7/calibration.json
 """
 from __future__ import annotations
@@ -43,10 +43,14 @@ DEFAULT_K = 5  # the CLI default for --k-runs
 DEFAULT_REPORT = "out"  # CLI defaults, used only to warn about them
 DEFAULT_CALIBRATION = "calibration.json"
 OUTPUT_FILES = ("results.json", "reliability_report.md", "reliability_report.html")
-RUN_FLAGS = ("--evaluator", "--demo", "--answers", "--report", "--calibration-path",
+RUN_FLAGS = ("--evaluator", "--demo", "--dataset", "--answers", "--perturbations", "--estimate",
+             "--yes", "--accept-unknown-cost", "--report", "--calibration-path",
              "--k-runs", "--seed", "--recalibrate")
-CALIBRATE_FLAGS = ("--evaluator", "--demo", "--out", "--k-runs", "--n-answers", "--seed",
-                   "--recalibrate")
+CALIBRATE_FLAGS = ("--evaluator", "--demo", "--dataset", "--yes", "--accept-unknown-cost", "--out",
+                   "--k-runs", "--n-answers", "--seed", "--recalibrate")
+DATASET_FILE = "items.jsonl"
+MAX_DATASET_BYTES = 32 * 1024 * 1024  # the CLI's own limit
+CUSTOM_EVALUATOR = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$")
 MAX_CHECKED_BYTES = 8 * 1024 * 1024  # an answer file larger than this is not decoded
 _SENSITIVE = re.compile(r"KEY|TOKEN|SECRET|PASSW|CREDENTIAL|AUTH", re.IGNORECASE)
 
@@ -138,10 +142,17 @@ def check_evaluator(name: str, demo: bool) -> list[Finding]:
             findings.append((WARN, f"--demo overrides --evaluator {_show(name)}: the fixture evaluator "
                                    "runs on the bundled demo answers."))
         name = "fixture"
+    if CUSTOM_EVALUATOR.fullmatch(name):
+        # Syntax only. Importing the module would run the user's code, which preflight never does.
+        return [(WARN, f"Custom evaluator {_show(name)}: the form is valid, but preflight does not import "
+                       "or run it, so it checks nothing about the evaluator itself. At run time it executes "
+                       "in-process and unsandboxed with the user's environment and network, and counts as "
+                       "billable unless it sets makes_external_calls = False. Ask the user to confirm they "
+                       "wrote or reviewed it, then use `run --estimate` for the exact call count and cost.")]
     if name not in SUPPORTED_EVALUATORS:
-        return [(FAIL, f"Unsupported evaluator {_show(name)}; supported: "
-                       f"{', '.join(SUPPORTED_EVALUATORS)}. Auditing any other evaluator needs a Python "
-                       "adapter, which is a change to a project and needs the user's explicit approval.")]
+        return [(FAIL, f"Unsupported evaluator {_show(name)}; use `fixture` or `module:ClassName` "
+                       "(a class with name and evaluate(item), see references/configuration-guide.md). "
+                       "Custom evaluator code runs in-process and needs the user's explicit approval.")]
     findings.append((PASS, "Evaluator `fixture`: offline, no credentials, no remote calls. A fixture run "
                            "checks the harness only, not the user's evaluator or rubric."))
     return findings
@@ -188,6 +199,31 @@ def _nearest_existing(path: Path) -> Path:
     return path
 
 
+def check_dataset(dataset: str) -> tuple[list[Finding], int | None]:
+    """Light, read-only checks of ``DIR/items.jsonl``. The CLI validates every line and field;
+    this only catches a missing, oversized or non-UTF-8 file and counts non-blank lines."""
+    d = Path(dataset)
+    if not d.is_dir():
+        return [(FAIL, f"Dataset directory {_show(dataset)} does not exist or is not a directory.")], None
+    f = d / DATASET_FILE
+    if f.is_symlink() or not f.is_file():
+        return [(FAIL, f"{DATASET_FILE} is not a regular file inside {_show(dataset)}.")], None
+    try:
+        size = f.stat().st_size
+        if size > MAX_DATASET_BYTES:
+            return [(FAIL, f"{DATASET_FILE} is larger than the CLI's {MAX_DATASET_BYTES // (1024 * 1024)} MiB limit.")], None
+        lines = [ln for ln in f.read_bytes().decode("utf-8-sig").split("\n") if ln.strip()]
+    except UnicodeDecodeError:
+        return [(FAIL, f"{DATASET_FILE} is not valid UTF-8.")], None
+    except OSError as exc:
+        return [(FAIL, f"{DATASET_FILE} is unreadable ({type(exc).__name__}).")], None
+    if not lines:
+        return [(FAIL, f"{DATASET_FILE} contains no items.")], None
+    return [(PASS, f"{DATASET_FILE} is readable UTF-8 with {len(lines)} non-blank line(s) (N = {len(lines)} if "
+                   "all are valid). The CLI checks every line and field and names the line of any error; "
+                   "answer text is not shown.")], len(lines)
+
+
 def check_answers(answers: str | None, demo: bool, evaluator: str) -> tuple[list[Finding], int | None]:
     """Findings and the number of answers (None when unknown)."""
     if demo:
@@ -200,8 +236,8 @@ def check_answers(answers: str | None, demo: bool, evaluator: str) -> tuple[list
         return findings, n
     if answers is None:
         level = WARN
-        return [(level, "No --answers given: the CLI will use the bundled demo answers, not the user's "
-                        "data.")], None
+        return [(level, "No --dataset or --answers given: the CLI will use the bundled demo answers, "
+                        "not the user's data.")], None
     d = Path(answers)
     if not d.exists():
         return [(FAIL, f"Answers directory {_show(answers)} does not exist.")], None
@@ -341,7 +377,9 @@ def estimate(n: int | None, k: int) -> list[Finding]:
         return []
     return [(INFO, f"Estimated evaluator calls for N = {n}, K = {k}: new calibration {n * k} (0 if an "
                    f"existing compatible calibration is reused) + {n} scoring the references + at most "
-                   f"{4 * n} scoring variants. Cost depends on tokens, pricing and any provider retries.")]
+                   f"{4 * n} scoring variants. Cost depends on tokens, pricing and any provider retries. "
+                   "The CLI's own `run --estimate` prints the exact count and the evaluator's cost "
+                   "estimate and makes no calls; use that number, not this one.")]
 
 
 # --- driver --------------------------------------------------------------------------------
@@ -354,7 +392,15 @@ def run_checks(args: argparse.Namespace) -> list[Finding]:
         findings += check_cli()
     effective = "fixture" if args.demo else args.evaluator
     findings += check_evaluator(args.evaluator, args.demo)
-    if installed or not args.demo:
+    sources = [name for name, given in (("--demo", args.demo), ("--answers", args.answers is not None),
+                                        ("--dataset", args.dataset is not None)) if given]
+    if len(sources) > 1:
+        findings.append((FAIL, f"Choose one dataset source; got {' and '.join(sources)}. The CLI refuses this."))
+    elif args.dataset is not None:
+        dataset, n = check_dataset(args.dataset)
+        findings += dataset
+        findings += estimate(n, args.k_runs)
+    elif installed or not args.demo:
         answers, n = check_answers(args.answers, args.demo, effective)
         findings += answers
         findings += estimate(n, args.k_runs)
@@ -367,9 +413,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Exit codes: 0 no failed check, 1 at least one FAIL, 2 usage error.")
-    parser.add_argument("--evaluator", default="fixture", help="evaluator name; only fixture is bundled (default: fixture)")
+    parser.add_argument("--evaluator", default="fixture", help="fixture, or module:ClassName for the user's own evaluator (default: fixture)")
+    parser.add_argument("--dataset", help="directory containing items.jsonl (id, answer, optional question and reference_answer)")
     parser.add_argument("--demo", action="store_true", help="plan a run with the bundled demo answers")
-    parser.add_argument("--answers", help="directory of .txt reference answers")
+    parser.add_argument("--answers", help="legacy: directory of .txt reference answers")
     parser.add_argument("--report", help="directory the run would write its three outputs into")
     parser.add_argument("--calibration-path", help="calibration file the run would reuse or create")
     parser.add_argument("--k-runs", type=int, default=DEFAULT_K, help=f"K, for the call estimate (default {DEFAULT_K})")
@@ -377,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.k_runs < 2:
         parser.error("--k-runs must be at least 2")
 
-    print("EvalHarness preflight (read-only: no files created or changed, no API calls)")
+    print("EvalGuard (evalharness) preflight (read-only: no files created or changed, no API calls)")
     findings = run_checks(args)
     for level, message in findings:
         print(f"[{level}] {message}")

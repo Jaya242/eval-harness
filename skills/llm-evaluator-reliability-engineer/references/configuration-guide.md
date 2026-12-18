@@ -1,6 +1,6 @@
 # Configuration guide
 
-How to choose the inputs of one reliability run, what each costs, and (documentation only) what a custom evaluator would have to look like. Everything here was checked against the EvalHarness source and CLI help; where the CLI is the authority, run `<python> -m evalharness run --help`.
+How to choose the inputs of one reliability run, what each costs, and (documentation only) what a custom evaluator would have to look like. Everything here was checked against the EvalGuard (evalharness) source and CLI help; where the CLI is the authority, run `<python> -m evalharness run --help`.
 
 `<python>` below means the interpreter of the environment where `evalharness` is installed. Prefer `<python> -m evalharness ...`; the `evalharness` executable is often not on `PATH` (preflight warns when it is not).
 
@@ -10,24 +10,34 @@ How to choose the inputs of one reliability run, what each costs, and (documenta
 
 | Option | Meaning |
 |---|---|
-| `--evaluator NAME` | `fixture` (default). Any other name is an error unless an adapter was added to the checkout (see the last section). |
+| `--evaluator NAME` | `fixture` (default) or `module:ClassName` for the user's own evaluator (see the last section). |
 | `--demo` | Use the 12 bundled demo answers **and force the fixture evaluator**, overriding `--evaluator`. |
-| `--answers DIR` | Directory of reference answers (rules below). |
+| `--dataset DIR` | Directory containing `items.jsonl` (rules below). |
+| `--answers DIR` | Legacy: directory of `.txt` reference answers. `--demo`, `--dataset` and `--answers` are mutually exclusive. |
+| `--perturbations LIST` | Comma-separated subset of `paraphrase,typo_injection,dropped_clause,injected_false_fact`. Default: all four. |
+| `--estimate` | Print the run plan (exact call count, the evaluator's cost estimate) and exit 0 without making any evaluator call. |
+| `--yes` | Approve the displayed plan without the interactive question. Only for a *known* cost. |
+| `--accept-unknown-cost` | Let a billable evaluator that gave no cost estimate run. Without it that run is refused with zero calls. The user's decision; recorded in the results. |
 | `--report DIR` | Where `results.json`, `reliability_report.md`, `reliability_report.html` are written. Default `./out`. Created by the CLI if missing. |
 | `--calibration-path FILE` | Calibration file to reuse (if it provably matches) or create. Default `./calibration.json`. **Its parent directory must already exist.** |
 | `--k-runs K` | Integer >= 2. Computing a calibration: default 5. Reusing one: omit it to inherit the calibration's K; a different value is a mismatch. |
 | `--seed S` | Integer >= 0. Random if omitted (the CLI prints the seed it chose). If given, it is also compared with the calibration's recorded seed. |
 | `--recalibrate` | Replace an existing calibration file. Needs the user's approval. |
 
-`calibrate` (noise floor only): `--evaluator`, `--demo`, `--out FILE` (default `./calibration.json`), `--k-runs`, `--n-answers N` (>= 1), `--seed`, `--recalibrate`. It has **no `--answers`**: it always uses the bundled demo answers, so a calibration made this way is not valid for the user's own answers. Do not use it for audits; use `run`.
+`calibrate` (noise floor only): `--evaluator`, `--demo`, `--dataset DIR`, `--yes`, `--accept-unknown-cost`, `--out FILE` (default `./calibration.json`), `--k-runs`, `--n-answers N` (>= 1), `--seed`, `--recalibrate`. It has **no `--answers`**, and without `--dataset` it uses the bundled demo answers, so a calibration made that way is not valid for the user's own data. Prefer `run`, which calibrates on the dataset it is given.
 
 Hazards in the defaults (the skill always passes explicit paths so none of these can touch the user's files):
 
 - `--report` defaults to `./out` and `--calibration-path` to `./calibration.json`, in the current directory. Either may already hold the user's earlier work.
-- **If you omit both `--answers` and `--demo`, the CLI silently uses the bundled demo answers, whatever `--evaluator` says.** With a remote adapter that would send demo text to a remote service and record `dataset_source: demo`. Always pass `--answers DIR` explicitly for a run of the user's evaluator, and have the user confirm the directory (see SKILL.md).
+- **If you omit `--dataset`, `--answers` and `--demo`, the CLI silently uses the bundled demo answers, whatever `--evaluator` says.** With a remote evaluator that would send demo text to a remote service and record `dataset_source: demo`. Always pass `--dataset DIR` explicitly for a run of the user's evaluator, and have the user confirm the directory (see SKILL.md).
 - `--demo` together with any `--evaluator` runs the fixture evaluator.
 
-## Reference answers (`--answers DIR`)
+## Dataset (`--dataset DIR`)
+
+- `DIR/items.jsonl`, UTF-8, one JSON object per line: `id` (a safe label, 1-64 chars of letters, digits, `. _ -`; never shown to the evaluator) and `answer` required; `question` and `reference_answer` optional, and each is all-or-none across the dataset. Text is preserved exactly (no trimming); whitespace-only text, duplicate ids or JSON keys, unknown fields, wrong types and invalid Unicode are errors that name the line and field but never echo the answer. At most 32 MiB.
+- The question and reference answer, when present, go to the evaluator with the original and with every variant unchanged.
+
+## Legacy reference answers (`--answers DIR`)
 
 - Only `*.txt` files directly inside `DIR` (not recursive), read as UTF-8 (a BOM is tolerated), sorted by name.
 - Each file is one answer; the **filename stem is the answer id**, which appears in `results.json` and both reports. Choose stems that are safe to show.
@@ -48,20 +58,25 @@ Hazards in the defaults (the skill always passes explicit paths so none of these
 - A calibration file made for different answers, a different K or another evaluator is therefore refused rather than silently reused.
 - A reused calibration is recorded in the results as `loaded`; a new one as `computed`.
 
-## Call estimate
+## Call count, cost estimate and approval
 
-Show this before any paid run, and call it an estimate.
+`run --estimate` prints all of this and makes no calls; show its output, do not recompute it.
 
 | Part | Calls |
 |---|---|
-| New calibration | N × K |
-| Reused calibration | 0 |
+| New calibration | N × K (0 when a compatible calibration file is reused) |
 | Scoring the references | N |
-| Scoring the variants | at most 4 × N (variants whose text did not change are skipped and not scored) |
+| Scoring the variants | every variant that will really be scored, at most 4 × N (variants the perturbation could not change are skipped and not counted) |
 
-Example: N = 12, K = 5, new calibration: 60 + 12 + at most 48 = at most 120 calls. The actual fixture run recorded `calibration=60, reference_scoring=12, variant_scoring=48` (total 120). A call that raises still counts, because it reached the evaluator.
+Example: N = 12, K = 5, new calibration: 60 + 12 + 48 = 120 calls; the real fixture run recorded `calibration=60, reference_scoring=12, variant_scoring=48`. A call that raises still counts, because it reached the evaluator.
 
-Money is not derivable from these counts: it depends on tokens per call, the provider's pricing and any retries performed by the provider or the API client (the harness itself does not retry). Give a currency amount only if the user supplies the pricing. `preflight.py` prints the same estimate.
+Cost comes only from the evaluator's own `estimate_cost`, with a stated basis, and is an estimate made before the run, not a bill. Rules:
+
+1. An evaluator that declares `makes_external_calls = False` is recorded as zero external cost and needs no approval.
+2. Any other evaluator is billable: the CLI asks "Make up to N evaluator calls?" (default no; no input means no) or accepts `--yes`.
+3. A billable evaluator **with no estimate has an unknown cost**. The CLI refuses it (exit 1, zero calls) unless `--accept-unknown-cost` is also passed. A typed "y" or `--yes` alone does not accept an unknown cost.
+4. The harness never retries. An SDK's own retries are extra billable calls that the count does not include; a correct evaluator disables them or states them in its estimate. Timeouts are the evaluator's responsibility.
+5. The plan, the estimate and the approval are recorded in `results.json` (`execution.cost`) and shown in both reports.
 
 ## Output layout
 
@@ -77,15 +92,28 @@ runs/<name>/
 
 A completed run **replaces** `results.json` and both reports in the report directory. A failed run writes a partial `results.json` (status `failed`) and no reports, and never replaces a *completed* `results.json` already there. Use a fresh directory so neither can happen.
 
-## Custom evaluator adapters (documentation only)
+## Custom evaluators (`--evaluator module:ClassName`)
 
-The CLI knows exactly one evaluator, `fixture`. There is **no plugin discovery, entry point, config file or `--evaluator path.to.Class` option**. Auditing anything else means modifying the EvalHarness source checkout, which is a project modification: propose the exact diff and wait for explicit approval before writing anything. Never alter the user's own evaluator, rubric or data.
+Run from the directory containing `my_module.py` (the current directory is searched), or install the package. No harness source is edited.
 
-An adapter must provide:
+```python
+from evalharness.types import CostEstimate, EvalInput, EvalResult
 
-- `name` (str): letters, digits and `. _ + -` with single spaces, up to 64 characters, starting with a letter or digit; it must not look like a URL, path or credential.
-- `evaluate(answer) -> EvalResult`: one score per criterion, for exactly `understanding`, `structure`, `facts`, `depth`, each a number from 0 to 10. Invalid output is rejected, never clipped.
-- optional `identity`: a `dict[str, str]` of lower_snake_case keys (not credential-like) to short labels (no URLs, paths, key=value pairs or credentials). It is what calibration compatibility compares, so include whatever changes the evaluator's behaviour (model id, prompt hash, settings). Without it, only the name is compared.
-- optional `seedable = True`, only if a seed truly makes its scores repeatable.
+class MyEvaluator:
+    name = "my-evaluator"
+    identity = {"model": "model-id", "prompt_version": "1"}   # optional
+    seedable = False                                          # optional
+    makes_external_calls = True                               # optional; False only if it never leaves the process
+    def estimate_cost(self, n_calls: int) -> CostEstimate | None: ...   # optional
+    def evaluate(self, item: EvalInput) -> EvalResult:
+        return item.result({"understanding": 7, "structure": 6, "facts": 8, "depth": 5})
+```
 
-To make `--evaluator NAME` work, a branch for `NAME` must be added by hand to `get_evaluator()` in `evalharness/evaluators/__init__.py` of the checkout (it is a plain `if` chain). The adapter must not log prompts, answers or credentials, and must not retry silently. Its calls count and may cost money, so the same approvals and call estimate apply as for any paid or remote evaluator. This guide and the skill's tests cover the fixture workflow only; an adapter you add is not covered. Run the fixture workflow first to confirm the installation.
+- `__init__` takes no arguments (or only `seed=` when `seedable = True`); read credentials from environment variables inside it.
+- `name`: letters, digits and `. _ + -` with single spaces, up to 64 characters, starting with a letter or digit; no URLs, paths or credential-like text. `identity`: lower_snake_case keys (not credential-like) to short labels; it is what calibration compatibility compares, so include whatever changes behaviour (model id, prompt version or hash, settings).
+- `evaluate` returns exactly `understanding`, `structure`, `facts`, `depth`, each finite and within 0-10. Invalid output stops the run and is never clipped or replaced by a score.
+- `item.answer`, `item.question` (or `None`), `item.reference_answer` (or `None`), and an opaque `item.id` are all it receives. No perturbation name or description, original-or-variant flag, expected outcome, dataset id, calibration data or harness metadata ever reaches it.
+- It runs in the harness's own process, unsandboxed, with the user's environment and network. It must not log prompts, answers or credentials, and should not retry silently.
+- Errors from importing or constructing it are reported by exception type only, because the text can hold credentials.
+
+The repository ships `examples/byo_evaluator/` (a free local demonstration evaluator, not an LLM, and an Anthropic-SDK judge) and `docs/custom-evaluator.md`. The skill's own tests cover its scripts only; they do not test any evaluator.

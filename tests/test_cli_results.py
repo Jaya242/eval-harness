@@ -607,7 +607,7 @@ def test_two_runs_with_the_same_seed_differ_only_in_execution(tmp_path):
     assert docs[0]["content_sha256"] == docs[1]["content_sha256"]
     ex_a, ex_b = docs[0].pop("execution"), docs[1].pop("execution")
     assert docs[0] == docs[1]
-    assert set(ex_a) == set(ex_b) == {"generated_at", "duration_seconds", "calibration_source", "evaluator_calls"}
+    assert set(ex_a) == set(ex_b) == {"generated_at", "duration_seconds", "calibration_source", "evaluator_calls", "cost"}
 
 
 def _process_run(tmp_path, tag, hash_seed, *args):
@@ -706,7 +706,9 @@ def run_direct(paths, **overrides):
     """Call ``run`` without the CLI parser, so the raised ``typer.Exit`` (and its
     ``__cause__``) can be inspected."""
     args = dict(evaluator="fixture", demo=True, answers=None, report=paths.out,
-                calibration_path=paths.cal, k_runs=2, seed=7, recalibrate=False)
+                calibration_path=paths.cal, k_runs=2, seed=7, recalibrate=False,
+                dataset=None, perturbations=None, estimate=False, yes=False,
+                accept_unknown_cost=False)
     args.update(overrides)
     return cli.run.__wrapped__(**args)
 

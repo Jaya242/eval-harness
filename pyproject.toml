@@ -1,21 +1,36 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "evalharness"
 version = "0.1.0"
-description = "An open-source CLI harness for measuring AI answer-evaluator reliability."
+description = "EvalGuard: test how reliable your LLM evaluator (LLM-as-a-judge) is: repeat-run noise, sensitivity to harmless rewrites, and detection of real damage."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Jaya Arora" }]
-keywords = ["llm-evaluation", "reliability", "edtech", "evaluation-harness"]
+keywords = ["llm-evaluation", "llm-as-a-judge", "evaluator-reliability", "evaluation-harness"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Testing",
+]
 dependencies = [
     "pydantic>=2.5.0",
     "rich>=13.7.0",
     "typer>=0.12.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Jaya242/eval-harness"
+Documentation = "https://github.com/Jaya242/eval-harness/tree/main/docs"
 
 [project.optional-dependencies]
 dev = ["pytest>=7.4.0"]

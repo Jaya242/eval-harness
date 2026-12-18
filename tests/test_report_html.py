@@ -486,7 +486,9 @@ def test_html_failure_chains_the_original_exception(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "emit_html", lambda p, r: (_ for _ in ()).throw(original))
     with pytest.raises(typer.Exit) as info:
         cli.run.__wrapped__(evaluator="fixture", demo=True, answers=None, report=tmp_path / "out",
-                            calibration_path=tmp_path / "cal.json", k_runs=2, seed=7, recalibrate=False)
+                            calibration_path=tmp_path / "cal.json", k_runs=2, seed=7, recalibrate=False,
+                            dataset=None, perturbations=None, estimate=False, yes=False,
+                            accept_unknown_cost=False)
     assert info.value.exit_code == 1 and info.value.__cause__ is original
 
 

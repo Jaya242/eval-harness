@@ -1450,3 +1450,31 @@ def test_file_existing_is_not_called_a_successful_run(tmp_path):
     for content in ("{}", "", "[]"):
         out = summarize(write(tmp_path, content))[1]
         assert "COMPLETED" not in out and "success" not in out.lower()
+
+
+# --- EvalGuard: cost and approval ----------------------------------------------------------------
+
+def _with_cost(tmp_path, cost):
+    from evalharness.results import ExecutionInfo
+    from tests.results_helpers import EXECUTION
+
+    kw = run_pipeline()
+    kw["execution"] = ExecutionInfo(**{**EXECUTION.model_dump(), "cost": cost})
+    path = tmp_path / "results.json"
+    path.write_text(build_results(**kw).to_json(), encoding="utf-8")
+    return summarize(path)
+
+
+def test_the_summary_shows_cost_and_never_turns_unknown_into_zero(tmp_path):
+    from evalharness.results import CostRecord
+
+    code, text = _with_cost(tmp_path, CostRecord(
+        planned_calls=22, makes_external_calls=True, estimated_amount=0.22, currency="USD",
+        basis="22 calls x 0.01 USD", approval="confirmed"))
+    assert code == 0 and "Cost and approval: 22 planned calls; estimated 0.2200 USD" in text
+    code, text = _with_cost(tmp_path, CostRecord(
+        planned_calls=22, makes_external_calls=True, approval="confirmed_by_flag", unknown_cost_accepted=True))
+    assert code == 0
+    assert "cost unknown" in text and "unknown is not zero" in text and "--accept-unknown-cost" in text
+    assert "0.0000" not in text
+    assert "Cost and approval" in text.split("NOT covered by the checksum")[1]
