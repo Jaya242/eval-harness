@@ -36,6 +36,8 @@ Reports are rendered from the record only after a run completes; a failed run ha
 - **N is the sample size.** No confidence intervals, significance tests or passing thresholds exist; do not invent them.
 - **One run is one data point.** An evaluator that is not seedable can differ on the next run.
 - Whether the target recall of 0.90 was achieved, and if not, the recall that was reachable and the precision there.
+- The cost shown (planned calls, the evaluator's own pre-run estimate and its basis, and how the run was approved) is an estimate, not a bill. If it says the cost was unknown, say so; never read unknown as zero. If it says the run was allowed with `--accept-unknown-cost`, report that the user accepted an unknown cost.
+- Perturbations are controlled test cases, and an invariance miss can come from chance as well as from the evaluator (see the metrics guide).
 - If the run used `--demo` or the `fixture` evaluator: the numbers verify only that the harness and its artifact pipeline work. They say nothing about the user's evaluator, credentials, rubric or data.
 - Where calibration came from (`computed` or `loaded`), K, N and the seed, and, if the evaluator is not seedable, that a seed does not make it repeatable.
 

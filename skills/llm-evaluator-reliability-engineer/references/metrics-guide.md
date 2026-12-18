@@ -1,12 +1,12 @@
 # Metrics guide
 
-What each number means **as implemented** in EvalHarness, so you can explain it without adding to it. Every number comes from `results.json`; `summarize_results.py` prints them, you never recompute them. Nothing here measures whether an evaluator's scores are *correct*.
+What each number means **as implemented** in EvalGuard (the `evalharness` package), so you can explain it without adding to it. Every number comes from `results.json`; `summarize_results.py` prints them, you never recompute them. Nothing here measures whether an evaluator's scores are *correct*.
 
 ## The experiment in one paragraph
 
 An evaluator (the object under test) scores each reference answer on four criteria, 0–10: `understanding`, `structure`, `facts`, `depth`. The harness (1) measures the evaluator's own **noise** by scoring every reference answer K times unchanged, (2) scores each reference answer once, (3) applies four perturbations to each reference answer and scores every variant that actually changed, (4) compares each variant's scores with its reference's scores (**delta = variant − reference**, per criterion).
 
-## The four perturbations (always all four, in this order)
+## The four perturbations (all four unless `--perturbations` selects a subset)
 
 | Name | Type | What it does | Expected effect |
 |---|---|---|---|
@@ -63,3 +63,11 @@ For a preserving perturbation: the share within ε. For a mutating perturbation:
 - The rates are proportions of N. **No confidence intervals, p-values or pass/fail thresholds are computed** and you must not invent them.
 - One run is one data point: for an evaluator that is not seedable another run may differ, and a fixed seed does not change that.
 - The `fixture` evaluator is simulated, noisy by design and imperfect on purpose. Its numbers verify the pipeline, not any real evaluator, and must never be presented as findings about the user's evaluator.
+
+## Caveats to state with the numbers
+
+- **Perturbations are controlled test cases**, not guaranteed quality changes. A paraphrase can shift meaning slightly, a typo can alter a word, and a dropped clause or injected fact may or may not matter for a given answer. Do not call a variant "meaning-preserving" as a fact; the harness treats it as such by design.
+- **Invariance has a built-in false-violation floor.** Each variant is compared with one original score and both are single noisy draws, so even a steady evaluator leaves a 3σ band on some variants by chance (the difference of two draws has spread about √2·σ). A low invariance rate is a lead to inspect, not proof that the evaluator is unreliable; a high one is not proof that it is correct. There is no null-perturbation control yet.
+- σ is estimated from N × K scores and is rough when either is small. Scores are clipped to 0-10, so an evaluator that saturates shows less noise than it has.
+- A variant the perturbation could not change is skipped, listed with its reason and never counted as a pass or a miss.
+- `--seed` fixes the harness's perturbations and any seedable evaluator, not a remote model.
