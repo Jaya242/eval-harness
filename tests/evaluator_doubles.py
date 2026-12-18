@@ -21,6 +21,7 @@ _RUBRIC = FOUR_CRITERIA_RUBRIC
 class RemoteStyleEvaluator:
     name = "remote-style"
     seedable = False  # as for any remote model that offers no sampling seed
+    makes_external_calls = False  # this double never touches a network, so no cost approval
 
     @property
     def identity(self) -> dict[str, str]:

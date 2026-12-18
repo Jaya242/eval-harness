@@ -65,13 +65,29 @@ def dataset_fingerprint(answers: Iterable[Answer]) -> str:
 
     Only the combined hash is returned, so no answer text or per-answer hash leaks.
     Any edit to a text, an id, or the set's membership changes it.
+
+    Two versions, named by the prefix. ``v1`` covers ids and answer texts and is what every
+    dataset without grading context gets, unchanged. ``v2`` is used when any answer carries
+    a ``question`` or ``reference_answer`` and also covers those, so editing a question or a
+    reference answer changes it (the grader sees them, so scores depend on them).
     """
-    entries = sorted((a.id, sha256_text(a.text)) for a in answers)
-    ids = [e[0] for e in entries]
+    answer_list = list(answers)
+    ids = [a.id for a in answer_list]
     duplicates = sorted({i for i in ids if ids.count(i) > 1})
     if duplicates:
         raise ValueError(f"Duplicate reference answer ids: {duplicates}")
-    return f"v1:{sha256_json(entries)}"
+    if not any(a.question is not None or a.reference_answer is not None for a in answer_list):
+        entries = sorted((a.id, sha256_text(a.text)) for a in answer_list)
+        return f"v1:{sha256_json(entries)}"
+
+    def digest(value: str | None) -> str | None:
+        return None if value is None else sha256_text(value)
+
+    context_entries = sorted(
+        ([a.id, sha256_text(a.text), digest(a.question), digest(a.reference_answer)] for a in answer_list),
+        key=lambda entry: entry[0],
+    )
+    return f"v2:{sha256_json(context_entries)}"
 
 
 # --- Evaluator provenance: what may be persisted -----------------------------
