@@ -14,7 +14,9 @@ from evalharness.claimcheck import cli as claim_cli
 from evalharness.claimcheck import metrics as M
 from evalharness.claimcheck import providers
 from evalharness.claimcheck.claims import CONTRADICTED, SUPPORTED, Claim, generate_claims
-from evalharness.claimcheck.source import PaperError, load_paper, normalise, truncate_at_sentence
+from evalharness.claimcheck.source import (
+    PaperError, load_paper, normalise, strip_references, truncate_at_sentence,
+)
 from evalharness.claimcheck.verify import (
     Call, evidence_in_paper, parse_reply, run_model,
 )
@@ -311,3 +313,39 @@ def test_estimate_needs_no_sdk_or_key(monkeypatch, paper, tmp_path):
     result = runner.invoke(app, ["verify", "--paper", str(paper), "--model", "anthropic:m", "--estimate",
                                  "--price-per-call", "0", "--out", str(tmp_path / "o")])
     assert result.exit_code == 0 and "nothing was run" in result.output
+
+
+def test_references_are_cut_and_bibliography_sentences_are_not_claims():
+    body = PAPER + " " * 1
+    full = body + " References Smith, J. 2020. In Proceedings of the 17th Conference, pages 557-583, Tokyo, Japan."
+    assert strip_references(full) == body.rstrip()
+    assert strip_references("short References here") == "short References here"
+    refs = (
+        "In Proceedings of the 55th Annual Meeting of the Association for Computational Linguistics, pages 465-470. "
+        "Hasan, Saad Mahamood, Simon Mille, and Emiel van Miltenburg wrote it up in 2020 for the field. "
+    )
+    assert not [c for c in generate_claims(refs, 5, seed=1) if "Proceedings" in c.text]
+
+
+def test_fragments_split_at_abbreviations_are_not_claims():
+    text = (
+        "The judge is detected by patterns matching a model name followed by verbs (e.g. "
+        "GPT-4, Claude and others), and the rest of the method is described in detail later on. "
+        "The larger model improved accuracy from 71.4% to 83.2% on the held-out test set today."
+    )
+    made = [c.text for c in generate_claims(text, 5, seed=1)]
+    assert made and all(t.count("(") == t.count(")") for t in made)
+    assert not any(t.endswith("e.g.") for t in made)
+
+
+def test_headings_citations_and_fragments_are_not_mutated_or_used():
+    text = (
+        "Our findings provide a baseline for tracking where the field stands. 1 Introduction The archive now holds 120 papers in total today. "
+        "In a similar spirit, Reiter (2024) argues that rule-based systems retain lasting value in this era. "
+        "(2020) emphasise that the same term can carry different meanings across papers in this area."
+    )
+    for c in generate_claims(text, 5, seed=1):
+        assert c.text[0].isupper()
+        assert "Introduction" not in c.text
+        assert "(2024)" in c.text or "Reiter" not in c.text
+        assert not c.text.startswith("(")

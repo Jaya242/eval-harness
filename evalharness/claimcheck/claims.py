@@ -21,11 +21,14 @@ _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\"'])")
 _BAD_START = re.compile(
     r"^(this|these|those|that|it|they|such|however|thus|therefore|hence|also|moreover|"
     r"furthermore|additionally|in addition|for example|for instance|see|as shown|here|then|"
-    r"but|and|so|while|although)\b",
+    r"but|and|so|while|although|we ask)\b",
     re.IGNORECASE,
 )
 _BAD_CONTENT = re.compile(
     r"\b(fig(?:ure)?s?|tab(?:le)?s?|eq(?:uation)?s?|sec(?:tion)?s?|appendix|et al|refs?|references?)\b"
+    r"|\bproceedings\b|\bsymposium\b|\bconference\b|\bannual meeting\b|\bassociation for\b|\barxiv\b|\bisbn\b"
+    r"|\bpp?\.|\bvol\.|\bpages?\s+\d|\backnowledg\w*"
+    r"|\s\d{1,2}\s[A-Z][a-z]+\s[A-Z]"  # a section heading run into the text: "1 Introduction The ..."
     r"|\[\d|\bdoi\b|https?://|www\.|@|©|[|*`#_{}<>]",
     re.IGNORECASE,
 )
@@ -68,18 +71,28 @@ def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE_SPLIT.split(text) if s.strip()]
 
 
+_ENDS_IN_ABBREVIATION = re.compile(r"\b(e\.g|i\.e|et al|vs|cf|approx|fig|eq|no)\.$", re.IGNORECASE)
+
+
 def _eligible(sentence: str) -> bool:
     if not 50 <= len(sentence) <= 280 or not sentence.endswith("."):
+        return False
+    # A sentence split at "e.g." or "et al." leaves a fragment: open brackets or an abbreviation at the end.
+    if sentence.count("(") != sentence.count(")") or _ENDS_IN_ABBREVIATION.search(sentence):
         return False
     if len(sentence.split()) < 8:
         return False
     if sum(c.isalpha() or c == " " for c in sentence) / len(sentence) < 0.80:
         return False
+    if not sentence[0].isupper():  # a fragment: starts mid-sentence or with a bracket
+        return False
     return not _BAD_START.match(sentence) and not _BAD_CONTENT.search(sentence)
 
 
 def _mutate_number(sentence: str) -> str | None:
-    m = _NUMBER.search(sentence)
+    # A year in a citation, "Smith (2020)", is a bibliography detail, not a finding: leave it.
+    m = next((x for x in _NUMBER.finditer(sentence)
+              if not (re.fullmatch(r"(19|20)\d\d", x.group(1)) and sentence[x.start() - 1: x.start()] == "(")), None)
     if not m:
         return None
     raw, percent = m.group(1), m.group(2)
