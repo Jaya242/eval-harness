@@ -20,7 +20,7 @@ mkdir -p runs/demo-seed7
 ```
 EvalGuard (evalharness) preflight (read-only: no files created or changed, no API calls)
 [PASS] Python 3.14.7 meets the declared minimum 3.10 (declared, not a claim that this version was tested). ...
-[PASS] evalharness 0.1.0 is installed for this interpreter.
+[PASS] evalharness 0.1.1 is installed for this interpreter.
 [WARN] The `evalharness` command is not on PATH; use `python -m evalharness` with this interpreter instead.
 [PASS] `evalharness run` is accessible and lists all 13 options this skill uses.
 [PASS] `evalharness calibrate` is accessible and lists all 10 options this skill uses.
@@ -108,7 +108,7 @@ Stored, NOT covered by the checksum (execution metadata and provenance; shown as
   Calibration source: computed in this run
   Evaluator calls recorded: calibration=60, reference_scoring=12, variant_scoring=48 (total 120)
   Generated: 2026-12-15T20:18:01+00:00; duration 0.0 s
-  Harness version: 0.1.0; Python version: 3.14.7
+  Harness version: 0.1.1; Python version: 3.14.7
   Cost and approval: 120 planned calls; estimated 0.0000 USD before the run (local deterministic fixture; no external API calls); an estimate, not a bill; approval not_required
 
 Everything below this line (variants, headline metrics, warnings, ...) is derived from checksum-covered content.
