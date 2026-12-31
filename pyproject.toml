@@ -34,6 +34,10 @@ Documentation = "https://github.com/Jaya242/eval-harness/tree/main/docs"
 
 [project.optional-dependencies]
 dev = ["pytest>=7.4.0"]
+claims = ["pypdf>=4.0.0"]
+anthropic = ["anthropic"]
+openai = ["openai>=1.50.0"]
+gemini = ["google-genai>=1.0.0"]
 
 [project.scripts]
 evalharness = "evalharness.cli:app"
