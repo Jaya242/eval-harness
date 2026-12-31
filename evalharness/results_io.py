@@ -10,7 +10,7 @@ atomically, so the destination is never half-written and a failure leaves no tem
 
 Overwrite policy: ``results.json`` sits in the report directory, which a user re-runs
 into, so replacing the previous run's results is normal - but only a file that *is* a
-previous EvalHarness results file. ``previous_results_status`` loads whatever is there
+previous EvalGuard results file. ``previous_results_status`` loads whatever is there
 through ``RunResults.from_json``; a file that does not load (some other file, a
 directory, a symlink, a corrupt or newer-schema file, one larger than
 ``MAX_RESULTS_BYTES``) is never replaced and is never read past that limit.
@@ -54,14 +54,14 @@ class PreviousResultsKept(ValueError):
 
 
 def previous_results_status(path: Path) -> str | None:
-    """None if nothing exists at ``path``; else the ``status`` of the EvalHarness results
+    """None if nothing exists at ``path``; else the ``status`` of the EvalGuard results
     file there. Raises ValueError (naming no file contents) if what is there is not one."""
     path = Path(path)
     if not (path.exists() or path.is_symlink()):
         return None
     refusal = ValueError(
         f"'{path}' already exists and is not a results file written by this version of "
-        "EvalHarness, so it was not modified. Move or delete it, or choose another --report directory."
+        "EvalGuard, so it was not modified. Move or delete it, or choose another --report directory."
     )
     if path.is_symlink() or not path.is_file():
         raise refusal
