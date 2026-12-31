@@ -349,3 +349,189 @@ def test_headings_citations_and_fragments_are_not_mutated_or_used():
         assert "Introduction" not in c.text
         assert "(2024)" in c.text or "Reiter" not in c.text
         assert not c.text.startswith("(")
+
+
+# --- reworded claims and claim reuse ------------------------------------------------------
+
+from evalharness.claimcheck.reuse import ReuseError, load_claims  # noqa: E402
+from evalharness.claimcheck.reword import check_reword, longest_shared_run, reword_claims  # noqa: E402
+from evalharness.claimcheck.source import fingerprint, strip_references  # noqa: E402
+
+
+def test_false_claims_know_the_edit_a_rewrite_must_keep():
+    for c in generate_claims(PAPER, 10, seed=1):
+        assert (c.keep is None) == (c.label == SUPPORTED)
+        if c.keep:
+            assert c.keep in c.text
+
+
+PLAIN = "The larger model improved accuracy from 71.4% to 83.2% on the held-out test set in this study."
+
+
+@pytest.mark.parametrize("new, keep, reason", [
+    ("On the held-out test set, accuracy rose from 71.4% to 83.2% for the bigger model in this study.", None, None),
+    ("", None, "not_one_line"),
+    ("Line one.\nLine two.", None, "not_one_line"),
+    ("Short.", None, "length"),
+    (PLAIN, None, "unchanged"),
+    ("On the held-out test set, accuracy rose from 71.4% to 93.2% for the bigger model in this study.", None, "numbers_changed"),
+    ("On the held-out test set, accuracy rose from 71.4% for the bigger model in this study of it.", None, "numbers_changed"),
+    ("On the held-out test set, accuracy rose from 71.4% to 83.2% for the bigger model in this study.", "is not", "edit_lost"),
+    ("The larger model improved accuracy from 71.4% to 83.2% on the held-out test set, so it did.", None, "copied_wording"),
+    ("Unrelated words appear here with 71.4% then 83.2% and nothing else about this at all today, ok.", None, "off_topic"),
+])
+def test_check_reword(new, keep, reason):
+    assert check_reword(PLAIN, new, keep) == reason
+
+
+def test_longest_shared_run():
+    assert longest_shared_run("a b c d e".split(), "x b c d y".split()) == 3
+    assert longest_shared_run([], ["a"]) == 0
+
+
+def _scramble_writer():
+    """A fake writer: interleaves the words (no long run survives) and re-appends the kept phrase."""
+    class W:
+        spec = "openai:writer"
+        prompts = []
+
+        def complete(self, system, user):
+            sentence = user.split("<sentence>")[1].split("</sentence>")[0]
+            keep = user.split("<keep>")[1].split("</keep>")[0] if "<keep>" in user else ""
+            words = (sentence.replace(keep, "", 1) if keep else sentence).split()
+            return " ".join(words[::2] + words[1::2] + ([keep] if keep else []))
+
+    return W()
+
+
+def test_reword_claims_keeps_the_edit_and_records_the_plain_wording():
+    claims = generate_claims(PAPER, 4, seed=1)
+    new, stats = reword_claims(_scramble_writer(), claims)
+    assert stats["reworded"] == len(claims) and stats["kept_plain"] == 0
+    for old, c in zip(claims, new):
+        assert c.plain == old.text and c.text != old.text and c.label == old.label
+        if c.keep:
+            assert c.keep in c.text
+
+
+def test_a_rewrite_that_drops_the_edit_is_rejected_and_the_claim_stays_plain():
+    claims = generate_claims(PAPER, 3, seed=1)
+
+    class Fixer:  # "corrects" every claim: returns the true sentence's wording for false twins
+        spec = "openai:fixer"
+
+        def complete(self, system, user):
+            return "Something unrelated with a few words but no numbers or the kept edit in it at all."
+
+    new, stats = reword_claims(Fixer(), claims)
+    assert stats["reworded"] == 0 and all(c.plain is None for c in new)
+    assert sum(stats["rejected"].values()) == len(claims)
+
+
+def test_a_writer_error_propagates_without_a_retry():
+    class Boom:
+        spec = "openai:writer"
+        calls = 0
+
+        def complete(self, system, user):
+            Boom.calls += 1
+            raise ConnectionError("secret")
+
+    with pytest.raises(ConnectionError):
+        reword_claims(Boom(), generate_claims(PAPER, 2, seed=1))
+    assert Boom.calls == 1
+
+
+def _factory(models, seen):
+    """Providers by spec: the writer rewords, any other spec is a model that records what it was shown."""
+    def make(spec, min_gap=None):
+        if spec == "openai:writer":
+            return _scramble_writer()
+
+        def answer(claim, n):
+            seen.append(claim)
+            return '{"verdict": "supported", "evidence": ""}'
+        return Scripted(spec, answer)
+    return make
+
+
+def test_cli_rewords_claims_and_models_only_see_the_rewrites(monkeypatch, paper, tmp_path):
+    seen = []
+    monkeypatch.setattr(claim_cli, "make_provider", _factory(None, seen))
+    out = tmp_path / "o"
+    result = runner.invoke(app, ["verify", "--paper", str(paper), "--model", "gemini:m", "--reword-with", "openai:writer",
+                                 "--n-claims", "3", "--k-runs", "1", "--seed", "1", "--price-per-call", "0",
+                                 "--yes", "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    data = json.loads((out / "verify_results.json").read_text())
+    assert data["claim_style"]["writer"] == "openai:writer" and data["claim_style"]["reworded"] == 6
+    plains = {c["plain"] for c in data["claims"]}
+    assert plains and not (set(seen) & plains)  # the plain sentences were never shown to the model
+    report = (out / "verify_report.md").read_text()
+    assert "reworded by `openai:writer`" in report and "plain wording" in report
+
+
+def test_cli_estimate_counts_the_writer_calls(monkeypatch, paper, tmp_path):
+    monkeypatch.setattr(claim_cli, "make_provider", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no provider")))
+    result = runner.invoke(app, ["verify", "--paper", str(paper), "--model", "gemini:m", "--reword-with", "openai:writer",
+                                 "--n-claims", "3", "--k-runs", "2", "--seed", "1", "--price-per-call", "0", "--estimate"])
+    assert result.exit_code == 0
+    assert "Claim-writing calls: 6" in result.output and "Model calls: 18." in result.output  # 6*2*1 + 6
+    assert "not the whole paper" in result.output
+
+
+def test_cli_stops_before_any_model_when_no_rewrite_passes(monkeypatch, paper, tmp_path):
+    seen = []
+
+    def make(spec, min_gap=None):
+        if spec == "openai:writer":
+            return Scripted(spec, lambda c, n: "Nothing like the sentence and without its numbers at all in it.")
+        return Scripted(spec, lambda c, n: seen.append(c) or "{}")
+
+    monkeypatch.setattr(claim_cli, "make_provider", make)
+    result = runner.invoke(app, ["verify", "--paper", str(paper), "--model", "gemini:m", "--reword-with", "openai:writer",
+                                 "--n-claims", "2", "--price-per-call", "0", "--yes", "--out", str(tmp_path / "o")])
+    assert result.exit_code == 1 and "no model was tested" in result.output and not seen
+
+
+def test_cli_reuse_gives_a_new_model_the_identical_claims(monkeypatch, paper, tmp_path):
+    seen = []
+    monkeypatch.setattr(claim_cli, "make_provider", _factory(None, seen))
+    first = tmp_path / "first"
+    assert runner.invoke(app, ["verify", "--paper", str(paper), "--model", "gemini:m", "--reword-with", "openai:writer",
+                               "--n-claims", "3", "--k-runs", "1", "--seed", "1", "--price-per-call", "0", "--yes",
+                               "--out", str(first)]).exit_code == 0
+    second = tmp_path / "second"
+    result = runner.invoke(app, ["verify", "--paper", str(paper), "--model", "anthropic:other", "--reuse-claims",
+                                 str(first / "verify_results.json"), "--k-runs", "1", "--price-per-call", "0", "--yes",
+                                 "--out", str(second)])
+    assert result.exit_code == 0, result.output
+    a = json.loads((first / "verify_results.json").read_text())
+    b = json.loads((second / "verify_results.json").read_text())
+    assert a["claims"] == b["claims"] and b["claim_style"]["writer"] == "openai:writer"
+
+
+def test_cli_rejects_reword_together_with_reuse(paper, tmp_path):
+    result = runner.invoke(app, ["verify", "--paper", str(paper), "--model", "gemini:m", "--reword-with", "openai:w",
+                                 "--reuse-claims", str(paper), "--estimate", "--price-per-call", "0"])
+    assert result.exit_code == 1 and "drop --reword-with" in result.output
+
+
+def test_reuse_rejects_wrong_paper_and_bad_files(paper, tmp_path):
+    good = {"tool": "evalguard-claimcheck", "paper": {"fingerprint": "abc"},
+            "claims": [{"id": "p1-s", "pair_id": "p1", "text": "t", "label": "supported", "kind": "original"}]}
+    f = tmp_path / "r.json"
+    f.write_text(json.dumps(good))
+    assert load_claims(f, "abc")[0][0].id == "p1-s"
+    with pytest.raises(ReuseError):
+        load_claims(f, "different")  # another paper
+    for bad in [{"tool": "other"}, {**good, "claims": []},
+                {**good, "claims": [{**good["claims"][0], "label": "maybe"}]},
+                {**good, "claims": good["claims"] * 2},
+                {**good, "claims": [{"id": "x"}]}]:
+        f.write_text(json.dumps(bad))
+        with pytest.raises(ReuseError):
+            load_claims(f, "abc")
+    f.write_text("not json")
+    with pytest.raises(ReuseError):
+        load_claims(f, "abc")
