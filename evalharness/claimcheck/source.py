@@ -53,6 +53,14 @@ def load_paper(path: Path) -> str:
     return text
 
 
+def strip_references(text: str) -> str:
+    """Drop the reference list: everything from the last "References" heading in the second half.
+
+    Bibliography entries make poor claims, and the models do not need them."""
+    cut = text.rfind(" References ")
+    return text[:cut].rstrip() if cut > len(text) // 2 else text
+
+
 def truncate_at_sentence(text: str, max_chars: int) -> tuple[str, bool]:
     """Cut ``text`` to at most ``max_chars``, at the last sentence end if there is one."""
     if len(text) <= max_chars:

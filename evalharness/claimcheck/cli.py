@@ -14,7 +14,9 @@ from evalharness.claimcheck import metrics as metrics_mod
 from evalharness.claimcheck import report as report_mod
 from evalharness.claimcheck.claims import generate_claims
 from evalharness.claimcheck.providers import ProviderError, make_provider, parse_spec
-from evalharness.claimcheck.source import PaperError, fingerprint, load_paper, truncate_at_sentence
+from evalharness.claimcheck.source import (
+    PaperError, fingerprint, load_paper, strip_references, truncate_at_sentence,
+)
 from evalharness.claimcheck.verify import run_model
 from evalharness.experiment import new_seed, validate_seed
 
@@ -62,7 +64,7 @@ def verify(
         specs = list(dict.fromkeys(model))
         for spec in specs:
             parse_spec(spec)
-        text, truncated = truncate_at_sentence(load_paper(paper), max_chars)
+        text, truncated = truncate_at_sentence(strip_references(load_paper(paper)), max_chars)
         claims = generate_claims(text, n_claims, seed_value)
     except (PaperError, ProviderError, ValueError) as exc:
         raise _fail(str(exc)) from None
