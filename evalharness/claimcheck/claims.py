@@ -61,10 +61,15 @@ class Claim:
     text: str
     label: str  # SUPPORTED or CONTRADICTED
     kind: str  # "original" for supported claims, else number / negation / antonym
+    plain: str | None = None  # the mechanical wording, when ``text`` is a rewrite of it
+    keep: str | None = None  # the phrase a rewrite must keep, so a false claim stays false
 
     def to_dict(self) -> dict:
-        return {"id": self.id, "pair_id": self.pair_id, "text": self.text,
-                "label": self.label, "kind": self.kind}
+        d = {"id": self.id, "pair_id": self.pair_id, "text": self.text,
+             "label": self.label, "kind": self.kind}
+        if self.plain is not None:
+            d["plain"] = self.plain
+        return d
 
 
 def split_sentences(text: str) -> list[str]:
@@ -89,7 +94,7 @@ def _eligible(sentence: str) -> bool:
     return not _BAD_START.match(sentence) and not _BAD_CONTENT.search(sentence)
 
 
-def _mutate_number(sentence: str) -> str | None:
+def _mutate_number(sentence: str) -> tuple[str, str] | None:
     # A year in a citation, "Smith (2020)", is a bibliography detail, not a finding: leave it.
     m = next((x for x in _NUMBER.finditer(sentence)
               if not (re.fullmatch(r"(19|20)\d\d", x.group(1)) and sentence[x.start() - 1: x.start()] == "(")), None)
@@ -107,19 +112,19 @@ def _mutate_number(sentence: str) -> str | None:
     text = f"{new:,.{decimals}f}" if "," in raw else f"{new:.{decimals}f}"
     if text == raw:
         return None
-    return sentence[: m.start()] + text + percent + sentence[m.end():]
+    return sentence[: m.start()] + text + percent + sentence[m.end():], text + percent
 
 
-def _mutate_negation(sentence: str) -> str | None:
+def _mutate_negation(sentence: str) -> tuple[str, str] | None:
     if _ALREADY_NEGATED.search(sentence) or _QUANTIFIED.search(sentence):
         return None
     m = _NEGATABLE.search(sentence)
     if not m:
         return None
-    return sentence[: m.end()] + " not" + sentence[m.end():]
+    return sentence[: m.end()] + " not" + sentence[m.end():], m.group(1) + " not"
 
 
-def _mutate_antonym(sentence: str) -> str | None:
+def _mutate_antonym(sentence: str) -> tuple[str, str] | None:
     m = _ANTONYM_RE.search(sentence)
     if not m:
         return None
@@ -127,7 +132,7 @@ def _mutate_antonym(sentence: str) -> str | None:
     new = _ANTONYMS[word.lower()]
     if word[0].isupper():
         new = new.capitalize()
-    return sentence[: m.start()] + new + sentence[m.end():]
+    return sentence[: m.start()] + new + sentence[m.end():], new
 
 
 _MUTATORS = {"number": _mutate_number, "negation": _mutate_negation, "antonym": _mutate_antonym}
@@ -145,10 +150,10 @@ def generate_claims(text: str, n_pairs: int, seed: int) -> list[Claim]:
         kinds = list(_MUTATORS)
         rng.shuffle(kinds)
         for kind in kinds:
-            twin = _MUTATORS[kind](sentence)
-            if twin and twin != sentence:
+            edit = _MUTATORS[kind](sentence)
+            if edit and edit[0] != sentence:
                 pair = f"p{len(claims) // 2 + 1:03d}"
                 claims.append(Claim(f"{pair}-s", pair, sentence, SUPPORTED, "original"))
-                claims.append(Claim(f"{pair}-c", pair, twin, CONTRADICTED, kind))
+                claims.append(Claim(f"{pair}-c", pair, edit[0], CONTRADICTED, kind, keep=edit[1]))
                 break
     return claims

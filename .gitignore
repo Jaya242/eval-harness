@@ -13,3 +13,6 @@ dist/
 out/
 calibration.json
 /llm-evaluator-reliability-engineer.zip
+
+# claim-verification run output
+verify-out*/

@@ -26,6 +26,9 @@ def render(results: dict) -> str:
         + (", **truncated**: only this part was shown to the models" if paper["truncated"] else "") + ")",
         f"Claims: {len(claims)} ({n_sup} supported, {len(claims) - n_sup} contradicted) | "
         f"runs per claim: {results['k_runs']} | seed: {results['seed']} | status: **{results['status']}**",
+        *( [f"Claim wording: reworded by `{style['writer']}` ({style['reworded']} reworded, {style['kept_plain']} kept their plain wording)"]
+           if (style := results.get("claim_style")) and "writer" in style
+           else (["Claim wording: reused from an earlier run"] if style and style.get("source") == "reused" else []) ),
         "",
         "## Leaderboard",
         "",
@@ -53,6 +56,9 @@ def render(results: dict) -> str:
         "- The labels come from the paper by construction, not from a person. A supported claim is a sentence copied "
         "from the paper (an easy test); a contradicted claim is that sentence with one number, negation or word changed.",
         "- Some sentences depend on context outside themselves, so a few labels may be unfair. Read the claim list below.",
+        *( ["- Reworded claims were checked by code (same numbers, the false edit kept, no long copied runs) but a rewrite "
+            "can still shift the meaning slightly. The claim list shows both wordings so you can audit them."]
+           if any("plain" in c for c in claims) else [] ),
         "- This ranks models on *this* paper and *this* claim set only. It is not a general ranking of the models.",
         "- Small claim sets give wide intervals. Models are not deterministic, so a rerun can differ.",
         "",
@@ -72,7 +78,13 @@ def render(results: dict) -> str:
         ]
         for kind, v in x["contradicted_by_kind"].items():
             lines.append(f"- Contradicted by {kind} change: {v['correct']} of {v['total']} caught")
-    lines += ["", "## Claim set", "", "| id | label | change | claim |", "|---|---|---|---|"]
+    show_plain = any("plain" in c for c in claims)
+    lines += ["", "## Claim set", "",
+              "| id | label | change | claim shown to models |" + (" plain wording |" if show_plain else ""),
+              "|---|---|---|---|" + ("---|" if show_plain else "")]
     for c in claims:
-        lines.append(f"| {c['id']} | {c['label']} | {c['kind']} | {c['text'].replace('|', '/')} |")
+        row = f"| {c['id']} | {c['label']} | {c['kind']} | {c['text'].replace('|', '/')} |"
+        if show_plain:
+            row += f" {c.get('plain', '').replace('|', '/')} |"
+        lines.append(row)
     return "\n".join(lines) + "\n"
