@@ -1,4 +1,4 @@
-"""EvalHarness — measure AI answer-evaluator reliability.
+"""EvalGuard — measure AI answer-evaluator reliability.
 
 Public API kept intentionally small; the CLI is the primary entry point.
 """

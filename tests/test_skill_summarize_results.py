@@ -118,7 +118,7 @@ def test_main_prints_exit_code_last_and_returns_it(completed, tmp_path, capsys):
     path = write(tmp_path, completed.to_json())
     assert sm.main([str(path)]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "EvalHarness results summary - file: results.json"
+    assert lines[0] == "EvalGuard results summary - file: results.json"
     assert lines[-1] == "exit code 0"
 
 
@@ -669,7 +669,7 @@ def test_the_final_component_symlink_keeps_its_own_message(completed, tmp_path):
     real = write(tmp_path, completed.to_json(), "real.json")
     (tmp_path / "results.json").symlink_to(real)
     code, out = summarize(tmp_path / "results.json")
-    assert code == 3 and "EvalHarness never writes one" in out and PARENT_LINK_TEXT not in out
+    assert code == 3 and "EvalGuard never writes one" in out and PARENT_LINK_TEXT not in out
 
 
 def test_ordinary_nested_relative_and_absolute_paths_still_work(completed, tmp_path):
@@ -883,7 +883,7 @@ def test_the_alias_exemption_never_applies_to_the_final_component(fake_root):
     """/tmp itself is a symlink, not a results file: the walk refuses it as a symlink, whatever read_text did first."""
     with pytest.raises(sm.Refusal) as caught:
         sm._open_without_following("/tmp")
-    assert caught.value.code == 3 and "EvalHarness never writes one" in caught.value.message
+    assert caught.value.code == 3 and "EvalGuard never writes one" in caught.value.message
 
 
 def test_a_relative_path_through_a_symlink_named_like_an_alias_is_refused(tmp_path):

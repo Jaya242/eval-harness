@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only summary of one EvalHarness ``results.json``, for an AI coding agent.
+"""Read-only summary of one EvalGuard ``results.json``, for an AI coding agent.
 
 It loads the file through the project's own ``RunResults.from_json`` (schema, cross-field
 checks) and ``verify_content_sha256`` (checksum), and prints only what that validated
@@ -264,7 +264,7 @@ def _open_without_following(raw_path: str) -> int:
                 if not last and absolute and index == 0 and _is_system_alias(part, dir_fd):
                     fd = _open_canonical_alias(part, dir_fd)  # /private/<part>; the alias is not opened
                 elif _is_symlink_at(part, dir_fd):
-                    raise Refusal(EXIT_FILE, "The path is a symbolic link; EvalHarness never writes one. "
+                    raise Refusal(EXIT_FILE, "The path is a symbolic link; EvalGuard never writes one. "
                                              "Pass the results.json file itself." if last else _PARENT_SYMLINK) from None
                 elif exc.errno == errno.ENOENT:
                     raise Refusal(EXIT_FILE, "The file does not exist.") from None
@@ -313,7 +313,7 @@ def read_text(raw_path: str, limit: int) -> str:
     except (OSError, ValueError):
         raise Refusal(EXIT_FILE, "The path cannot be used.") from None
     if stat.S_ISLNK(st.st_mode):
-        raise Refusal(EXIT_FILE, "The path is a symbolic link; EvalHarness never writes one. "
+        raise Refusal(EXIT_FILE, "The path is a symbolic link; EvalGuard never writes one. "
                                  "Pass the results.json file itself.")
     if stat.S_ISDIR(st.st_mode):
         raise Refusal(EXIT_FILE, "The path is a directory; pass the results.json file inside it.")
@@ -361,12 +361,12 @@ def load(text: str, run_results, supported_version: int, kind: str):
         if isinstance(peek, dict):
             version = peek.get("schema_version")
             if peek.get("kind") != kind:
-                reason = "The file is not an EvalHarness run-results file (its kind does not match)."
+                reason = "The file is not an EvalGuard run-results file (its kind does not match)."
             elif isinstance(version, int) and not isinstance(version, bool) and version > supported_version:
                 reason = (f"The file's schema_version is newer than the {supported_version} this harness "
                           "supports; use the harness version that wrote it, or reinstall a newer one.")
         elif peek is not None:
-            reason = "The file is not an EvalHarness run-results file (it is not a JSON object)."
+            reason = "The file is not an EvalGuard run-results file (it is not a JSON object)."
         raise Refusal(EXIT_INVALID, reason) from None
 
 
@@ -539,7 +539,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     code, lines = summarize(args.results)
     name = safe(os.path.basename(args.results) or "results", 80)
-    print(f"EvalHarness results summary - file: {name}")
+    print(f"EvalGuard results summary - file: {name}")
     print("\n".join(lines))
     print(f"exit code {code}")
     return code
