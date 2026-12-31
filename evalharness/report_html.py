@@ -418,7 +418,7 @@ def render_html(results: RunResults) -> str:
     prov_html = "".join(f"<dt>{_e(k)}</dt><dd>{v}</dd>" for k, v in prov)
 
     scatters = "".join(_scatter(results, c) for c in criteria)
-    title = f"EvalHarness report — {exp.evaluator_name}"
+    title = f"EvalGuard report — {exp.evaluator_name}"
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -433,7 +433,7 @@ def render_html(results: RunResults) -> str:
 <body>
 <main>
 <header class="top">
-<h1>EvalHarness experiment report</h1>
+<h1>EvalGuard experiment report</h1>
 <p class="muted">Evaluator <code>{_e(exp.evaluator_name)}</code> · {exp.n_reference_answers} reference answers ·
 K = {exp.k_runs_per_answer} · seed {seed.value} · generated {_e(results.execution.generated_at)}</p>
 </header>
@@ -493,7 +493,7 @@ flagged / missed for meaning-changing ones.</p>
 <dl class="prov">{prov_html}</dl>
 </section>
 
-<footer>Generated from results.json by EvalHarness. No scripts, no external requests; open this file offline.</footer>
+<footer>Generated from results.json by EvalGuard. No scripts, no external requests; open this file offline.</footer>
 </main>
 </body>
 </html>

@@ -101,7 +101,7 @@ def test_the_document_is_self_contained_and_scriptless(completed):
     assert not re.search(r"https?:|//[a-z]|url\(|@import|<link|src=|href=|srcset", doc)
     csp = next(v for t, k, v in page.attrs if t == "meta" and k == "content" and "default-src" in v)
     assert "default-src 'none'" in csp and "script" not in csp.replace("default-src", "")
-    assert 'name="viewport"' in doc and "<title>EvalHarness report — fixture</title>" in doc
+    assert 'name="viewport"' in doc and "<title>EvalGuard report — fixture</title>" in doc
 
 
 def test_the_page_says_consistency_is_not_correctness(completed):
@@ -114,7 +114,7 @@ def test_the_page_has_the_expected_sections(completed):
     doc = render_html(completed)
     for ident in ("overview", "perturbations", "criteria", "failures", "provenance"):
         assert f'<section id="{ident}">' in doc
-    assert "<h1>EvalHarness experiment report</h1>" in doc
+    assert "<h1>EvalGuard experiment report</h1>" in doc
 
 
 # --- values: charts show the recorded numbers ---------------------------------------------------------
