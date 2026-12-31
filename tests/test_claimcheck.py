@@ -535,3 +535,18 @@ def test_reuse_rejects_wrong_paper_and_bad_files(paper, tmp_path):
     f.write_text("not json")
     with pytest.raises(ReuseError):
         load_claims(f, "abc")
+
+
+def test_error_label_shows_the_status_but_never_the_message():
+    from evalharness.claimcheck.verify import error_label
+
+    class Http(Exception):
+        code = 503
+
+    assert error_label(Http("secret sk-1")) == "Http (HTTP 503)"
+    assert error_label(RuntimeError("secret")) == "RuntimeError"
+
+    class Odd(Exception):
+        code = "boom"
+
+    assert error_label(Odd()) == "Odd"
