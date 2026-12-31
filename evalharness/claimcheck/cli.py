@@ -14,8 +14,12 @@ from evalharness.claimcheck import metrics as metrics_mod
 from evalharness.claimcheck import report as report_mod
 from evalharness.claimcheck.claims import generate_claims
 from evalharness.claimcheck.providers import ProviderError, make_provider, parse_spec
-from evalharness.claimcheck.source import PaperError, fingerprint, load_paper, truncate_at_sentence
-from evalharness.claimcheck.verify import run_model
+from evalharness.claimcheck.source import (
+    PaperError, fingerprint, load_paper, strip_references, truncate_at_sentence,
+)
+from evalharness.claimcheck.reuse import ReuseError, load_claims
+from evalharness.claimcheck.reword import reword_claims
+from evalharness.claimcheck.verify import error_label, run_model
 from evalharness.experiment import new_seed, validate_seed
 
 RESULTS_FILENAME = "verify_results.json"
@@ -50,6 +54,8 @@ def verify(
     accept_unknown_cost: bool = typer.Option(False, "--accept-unknown-cost", help="Run although no --price-per-call was given."),
     estimate: bool = typer.Option(False, "--estimate", help="Show the plan and stop. Makes no model calls."),
     yes: bool = typer.Option(False, "--yes", help="Approve the plan without asking."),
+    reword_with: Optional[str] = typer.Option(None, "--reword-with", help="provider:model that rewords every claim, so a model cannot pass by matching the paper's exact sentence. Use a different model from the ones you test."),
+    reuse_claims: Optional[Path] = typer.Option(None, "--reuse-claims", help="A verify_results.json from an earlier run on the same paper: reuse its claims (reworded ones too) so a new model is compared on identical claims."),
     out: Path = typer.Option(Path("./verify-out"), "--out", help="Directory for verify_results.json and verify_report.md."),
 ) -> None:
     """Which model checks claims against a paper best, and how steady is it?
@@ -62,24 +68,40 @@ def verify(
         specs = list(dict.fromkeys(model))
         for spec in specs:
             parse_spec(spec)
-        text, truncated = truncate_at_sentence(load_paper(paper), max_chars)
-        claims = generate_claims(text, n_claims, seed_value)
-    except (PaperError, ProviderError, ValueError) as exc:
+        if reword_with:
+            parse_spec(reword_with)
+        if reword_with and reuse_claims:
+            raise ValueError("--reuse-claims already holds the claims as they were reworded; drop --reword-with.")
+        text, truncated = truncate_at_sentence(strip_references(load_paper(paper)), max_chars)
+        if reuse_claims:
+            claims, claim_style = load_claims(reuse_claims, fingerprint(text))
+            if claim_style is None:
+                claim_style = {"source": "reused"}
+        else:
+            claims, claim_style = generate_claims(text, n_claims, seed_value), None
+    except (PaperError, ProviderError, ReuseError, ValueError) as exc:
         raise _fail(str(exc)) from None
     if not claims:
         raise _fail("No usable claims could be built from this paper (it needs plain sentences with a number, "
                     "a negatable verb or a comparison word).")
     if len(claims) < 2 * n_claims:
         typer.echo(f"Note: only {len(claims) // 2} claim pairs could be built (asked for {n_claims}).")
-    total_calls = len(specs) * len(claims) * k_runs
+    writer_calls = len(claims) if reword_with else 0
+    total_calls = len(specs) * len(claims) * k_runs + writer_calls
     typer.echo(f"Paper: {paper.name} ({len(text)} characters{', truncated' if truncated else ''})")
     typer.echo(f"Claims: {len(claims)} ({len(claims) // 2} true, {len(claims) // 2} false) x {k_runs} runs x {len(specs)} model(s)")
+    if reword_with:
+        typer.echo(f"Claim-writing calls: {writer_calls} with {reword_with} (each claim is reworded once).")
+    if reuse_claims:
+        typer.echo(f"Claims: reused from {reuse_claims.name}.")
     typer.echo(f"Model calls: {total_calls}. No automatic retries: a failed call is not repeated.")
     if price_per_call is None:
         typer.echo("Estimated cost: UNKNOWN (no --price-per-call given).")
     else:
         typer.echo(f"Estimated cost: {total_calls * price_per_call:.4f} USD ({total_calls} calls x {price_per_call} USD, your estimate; not a bill).")
     typer.echo("Privacy: the paper text and every claim are sent to: " + ", ".join(sorted({s.split(':')[0] for s in specs})) + ".")
+    if reword_with:
+        typer.echo(f"Privacy: the claim sentences (not the whole paper) are also sent to the claim writer: {reword_with.split(':')[0]}.")
     if estimate:
         typer.echo("--estimate: nothing was run; no model calls were made.")
         return
@@ -87,6 +109,7 @@ def verify(
         raise _fail("The cost is unknown. Pass --price-per-call (0 on a free tier) or --accept-unknown-cost.")
     try:
         providers = [make_provider(spec, min_gap) for spec in specs]
+        writer = make_provider(reword_with, min_gap) if reword_with else None
     except ProviderError as exc:
         raise _fail(str(exc)) from None
     except Exception as exc:  # an SDK refusing to start; its message may hold credentials
@@ -94,6 +117,18 @@ def verify(
 
     if not yes and not typer.confirm(f"Make up to {total_calls} model calls?", default=False):
         raise _fail("Not approved; nothing was run.")
+
+    if writer is not None:
+        typer.echo(f"\nRewording claims with {writer.spec}")
+        try:
+            claims, claim_style = reword_claims(
+                writer, claims, progress=lambda done, total: typer.echo(f"  claim {done}/{total}\r", nl=False))
+        except Exception as exc:  # never keep the message: it can hold model output
+            raise _fail(f"The claim-writer model failed ({error_label(exc)}); no model was tested.") from None
+        typer.echo(f"Reworded {claim_style['reworded']} of {len(claims)} claims; "
+                   f"{claim_style['kept_plain']} kept their plain wording {claim_style['rejected'] or ''}".rstrip())
+        if claim_style["reworded"] == 0:
+            raise _fail("None of the rewrites passed the checks, so the claims are unchanged; no model was tested.")
 
     runs = []
     for provider in providers:
@@ -120,6 +155,8 @@ def verify(
         "seed": seed_value, "k_runs": k_runs,
         "claims": [c.to_dict() for c in claims], "models": models,
     }
+    if claim_style:
+        results["claim_style"] = claim_style
     try:
         out.mkdir(parents=True, exist_ok=True)
         _write_atomic(out / RESULTS_FILENAME, json.dumps(results, indent=2) + "\n")

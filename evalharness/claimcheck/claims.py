@@ -21,11 +21,14 @@ _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\"'])")
 _BAD_START = re.compile(
     r"^(this|these|those|that|it|they|such|however|thus|therefore|hence|also|moreover|"
     r"furthermore|additionally|in addition|for example|for instance|see|as shown|here|then|"
-    r"but|and|so|while|although)\b",
+    r"but|and|so|while|although|we ask)\b",
     re.IGNORECASE,
 )
 _BAD_CONTENT = re.compile(
     r"\b(fig(?:ure)?s?|tab(?:le)?s?|eq(?:uation)?s?|sec(?:tion)?s?|appendix|et al|refs?|references?)\b"
+    r"|\bproceedings\b|\bsymposium\b|\bconference\b|\bannual meeting\b|\bassociation for\b|\barxiv\b|\bisbn\b"
+    r"|\bpp?\.|\bvol\.|\bpages?\s+\d|\backnowledg\w*"
+    r"|\s\d{1,2}\s[A-Z][a-z]+\s[A-Z]"  # a section heading run into the text: "1 Introduction The ..."
     r"|\[\d|\bdoi\b|https?://|www\.|@|©|[|*`#_{}<>]",
     re.IGNORECASE,
 )
@@ -58,28 +61,43 @@ class Claim:
     text: str
     label: str  # SUPPORTED or CONTRADICTED
     kind: str  # "original" for supported claims, else number / negation / antonym
+    plain: str | None = None  # the mechanical wording, when ``text`` is a rewrite of it
+    keep: str | None = None  # the phrase a rewrite must keep, so a false claim stays false
 
     def to_dict(self) -> dict:
-        return {"id": self.id, "pair_id": self.pair_id, "text": self.text,
-                "label": self.label, "kind": self.kind}
+        d = {"id": self.id, "pair_id": self.pair_id, "text": self.text,
+             "label": self.label, "kind": self.kind}
+        if self.plain is not None:
+            d["plain"] = self.plain
+        return d
 
 
 def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE_SPLIT.split(text) if s.strip()]
 
 
+_ENDS_IN_ABBREVIATION = re.compile(r"\b(e\.g|i\.e|et al|vs|cf|approx|fig|eq|no)\.$", re.IGNORECASE)
+
+
 def _eligible(sentence: str) -> bool:
     if not 50 <= len(sentence) <= 280 or not sentence.endswith("."):
+        return False
+    # A sentence split at "e.g." or "et al." leaves a fragment: open brackets or an abbreviation at the end.
+    if sentence.count("(") != sentence.count(")") or _ENDS_IN_ABBREVIATION.search(sentence):
         return False
     if len(sentence.split()) < 8:
         return False
     if sum(c.isalpha() or c == " " for c in sentence) / len(sentence) < 0.80:
         return False
+    if not sentence[0].isupper():  # a fragment: starts mid-sentence or with a bracket
+        return False
     return not _BAD_START.match(sentence) and not _BAD_CONTENT.search(sentence)
 
 
-def _mutate_number(sentence: str) -> str | None:
-    m = _NUMBER.search(sentence)
+def _mutate_number(sentence: str) -> tuple[str, str] | None:
+    # A year in a citation, "Smith (2020)", is a bibliography detail, not a finding: leave it.
+    m = next((x for x in _NUMBER.finditer(sentence)
+              if not (re.fullmatch(r"(19|20)\d\d", x.group(1)) and sentence[x.start() - 1: x.start()] == "(")), None)
     if not m:
         return None
     raw, percent = m.group(1), m.group(2)
@@ -94,19 +112,19 @@ def _mutate_number(sentence: str) -> str | None:
     text = f"{new:,.{decimals}f}" if "," in raw else f"{new:.{decimals}f}"
     if text == raw:
         return None
-    return sentence[: m.start()] + text + percent + sentence[m.end():]
+    return sentence[: m.start()] + text + percent + sentence[m.end():], text + percent
 
 
-def _mutate_negation(sentence: str) -> str | None:
+def _mutate_negation(sentence: str) -> tuple[str, str] | None:
     if _ALREADY_NEGATED.search(sentence) or _QUANTIFIED.search(sentence):
         return None
     m = _NEGATABLE.search(sentence)
     if not m:
         return None
-    return sentence[: m.end()] + " not" + sentence[m.end():]
+    return sentence[: m.end()] + " not" + sentence[m.end():], m.group(1) + " not"
 
 
-def _mutate_antonym(sentence: str) -> str | None:
+def _mutate_antonym(sentence: str) -> tuple[str, str] | None:
     m = _ANTONYM_RE.search(sentence)
     if not m:
         return None
@@ -114,7 +132,7 @@ def _mutate_antonym(sentence: str) -> str | None:
     new = _ANTONYMS[word.lower()]
     if word[0].isupper():
         new = new.capitalize()
-    return sentence[: m.start()] + new + sentence[m.end():]
+    return sentence[: m.start()] + new + sentence[m.end():], new
 
 
 _MUTATORS = {"number": _mutate_number, "negation": _mutate_negation, "antonym": _mutate_antonym}
@@ -132,10 +150,10 @@ def generate_claims(text: str, n_pairs: int, seed: int) -> list[Claim]:
         kinds = list(_MUTATORS)
         rng.shuffle(kinds)
         for kind in kinds:
-            twin = _MUTATORS[kind](sentence)
-            if twin and twin != sentence:
+            edit = _MUTATORS[kind](sentence)
+            if edit and edit[0] != sentence:
                 pair = f"p{len(claims) // 2 + 1:03d}"
                 claims.append(Claim(f"{pair}-s", pair, sentence, SUPPORTED, "original"))
-                claims.append(Claim(f"{pair}-c", pair, twin, CONTRADICTED, kind))
+                claims.append(Claim(f"{pair}-c", pair, edit[0], CONTRADICTED, kind, keep=edit[1]))
                 break
     return claims
