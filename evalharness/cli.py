@@ -75,6 +75,10 @@ app = typer.Typer(
 console = Console()
 err_console = Console(stderr=True)
 
+from evalharness.claimcheck.cli import verify as _verify  # noqa: E402
+
+app.command("verify")(_verify)
+
 
 def _handle_errors(fn):
     """Turn expected failures (bad input, bad files, evaluator errors) into a one-line
