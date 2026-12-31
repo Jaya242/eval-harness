@@ -22,6 +22,17 @@ SYSTEM_PROMPT = (
 )
 
 
+def error_label(exc: BaseException) -> str:
+    """The exception type plus its HTTP status when it has one (a number, so safe to show).
+
+    The message is never included: it can hold model output or credentials."""
+    for attr in ("status_code", "code", "status"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, int) and not isinstance(value, bool) and 100 <= value <= 599:
+            return f"{type(exc).__name__} (HTTP {value})"
+    return type(exc).__name__
+
+
 @dataclass(frozen=True)
 class Call:
     verdict: str | None  # None: the reply could not be parsed into a valid verdict
@@ -102,7 +113,7 @@ def run_model(
             try:
                 calls.append(check_once(provider, paper, claim))
             except Exception as exc:  # never keep the message: it can hold model output
-                run.error = {"type": type(exc).__name__, "at": f"claim {claim.id}, run {j} of {k_runs}"}
+                run.error = {"type": error_label(exc), "at": f"claim {claim.id}, run {j} of {k_runs}"}
                 return run
         if progress:
             progress(i, len(claims))

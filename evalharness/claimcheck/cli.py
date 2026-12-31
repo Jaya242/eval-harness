@@ -19,7 +19,7 @@ from evalharness.claimcheck.source import (
 )
 from evalharness.claimcheck.reuse import ReuseError, load_claims
 from evalharness.claimcheck.reword import reword_claims
-from evalharness.claimcheck.verify import run_model
+from evalharness.claimcheck.verify import error_label, run_model
 from evalharness.experiment import new_seed, validate_seed
 
 RESULTS_FILENAME = "verify_results.json"
@@ -124,7 +124,7 @@ def verify(
             claims, claim_style = reword_claims(
                 writer, claims, progress=lambda done, total: typer.echo(f"  claim {done}/{total}\r", nl=False))
         except Exception as exc:  # never keep the message: it can hold model output
-            raise _fail(f"The claim-writer model failed ({type(exc).__name__}); no model was tested.") from None
+            raise _fail(f"The claim-writer model failed ({error_label(exc)}); no model was tested.") from None
         typer.echo(f"Reworded {claim_style['reworded']} of {len(claims)} claims; "
                    f"{claim_style['kept_plain']} kept their plain wording {claim_style['rejected'] or ''}".rstrip())
         if claim_style["reworded"] == 0:
