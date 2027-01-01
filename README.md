@@ -65,7 +65,7 @@ evalharness verify --paper paper.pdf --model gemini:<model id> --n-claims 10 --k
 
 Per model it reports accuracy with a 95% interval, how often a false claim was called supported, how often the verdict flipped between runs, and how many quoted passages really appear in the paper. It shows the plan and cost and waits for approval first. **The paper text and claims are sent to the providers you choose.** Results rank models on this paper and claim set only. Full guide, options and limits: [docs/verify.md](docs/verify.md).
 
-**Prefer a page to a terminal?** `evalharness serve` opens the same comparison in your browser: upload a paper, pick models, paste an API key per provider, and watch the leaderboard fill in. A demo tab shows real precomputed results with no key. Keys pasted into the page are held in memory for that run and never saved or logged. `--hosted` is for a public deployment (every visitor must bring their own key; the server's keys are never used). See [docs/verify.md](docs/verify.md#web-page-evalharness-serve).
+**Prefer a page to a terminal?** `evalharness serve` opens the same comparison in your browser: upload a paper, pick models, paste an API key per provider, and watch the leaderboard fill in. A demo tab shows real precomputed results with no key. Keys pasted into the page are held in memory for that run and never saved or logged. `--hosted` is for a public deployment (every visitor must bring their own key; the server's keys are never used). See [docs/verify.md](docs/verify.md#web-page-evalharness-serve) and [docs/hosting.md](docs/hosting.md) (a free one-click deploy on Render is included).
 
 ## Overview
 
