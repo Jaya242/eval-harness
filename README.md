@@ -2,15 +2,23 @@
 
 **Test the evaluator, not just the AI output.** EvalGuard is a local Python command-line tool that measures how reliable an LLM-based grader (an "LLM-as-a-judge") is: how much its scores wobble on identical input, whether harmless rewrites move them, and whether it notices real damage. You plug in your own grader as a small Python class; EvalGuard is not tied to any LLM provider and is not itself a judge. (The Python package and command are named `evalharness`.)
 
+**Try it live:** [evalguard-verify.onrender.com](https://evalguard-verify.onrender.com). Compare models at checking claims from a paper, in your browser. The demo tab shows real results and needs no key; to run your own comparison you paste your own API key, which is used for that one run and never stored. The free host sleeps when idle, so the first load can take up to a minute.
+
 > **Reliability is not correctness.** EvalGuard measures stability and sensitivity. A grader can be perfectly consistent and consistently wrong. No number here shows its grades are right.
 
-**Also: `evalharness verify`.** Compare models (Anthropic, OpenAI, Gemini) at checking claims against a paper, with the paper as its own answer key: which model is right most often, and which gives the same answer when asked again. See [Compare models on claims](#compare-models-on-claims-verify) and [docs/verify.md](docs/verify.md).
+**Also: `evalharness verify` and `evalharness serve`.** Compare models (Anthropic, OpenAI, Gemini) at checking claims against a paper, with the paper as its own answer key: which model is right most often, and which gives the same answer when asked again. Use it from the command line or from a web page with charts and a model-picking guide. See [Compare models on claims](#compare-models-on-claims-verify), [docs/verify.md](docs/verify.md) and [docs/hosting.md](docs/hosting.md).
 
 **Agent skill:** a guided, approval-gated workflow that lets an AI coding agent run EvalGuard for you is listed on Agensi: [https://www.agensi.io/skills/llm-evaluator-reliability-engineer](https://www.agensi.io/skills/llm-evaluator-reliability-engineer).
 
-**Who it is for:** AI/ML and applied-AI engineers, LLM application and agent developers, AI startups and agencies, and researchers who use an LLM to score other models' answers and want to know whether those scores can be trusted.
+**Who it is for:** AI/ML and applied-AI engineers, LLM application and agent developers, AI startups and agencies, and researchers who use an LLM to score other models' answers and want to know whether those scores can be trusted. The model comparison (`verify`) also suits anyone choosing between models for a document-checking task.
 
-**What it does not do:** it is not a chatbot, a hosted service, a dashboard, a factuality checker or a replacement for LangSmith, DeepEval, Braintrust or MLflow. It does not tell you whether your grader is correct (human-verified reference scores are not supported yet), and it cannot sandbox the grader code you give it.
+**What it does not do:** it is not a chatbot, a monitoring dashboard, a factuality checker or a replacement for LangSmith, DeepEval, Braintrust or MLflow. It does not tell you whether your grader is correct (human-verified reference scores are not supported yet), and it cannot sandbox the grader code you give it.
+
+## What's new in 0.2.0
+
+- **`evalharness verify`:** compare models on claims checked against a paper, with a 95% range, flip rate, false-support rate and quote checking; `--reword-with` makes harder, reworded claims.
+- **`evalharness serve`:** the same comparison as a web page with charts, a "which model should I pick?" guide, a model dropdown per provider, a light and a dark theme, and a hosted mode where every visitor brings their own key.
+- **Hosting:** a Render blueprint (`render.yaml`) and [docs/hosting.md](docs/hosting.md).
 
 ## Quick start
 
@@ -58,6 +66,7 @@ Full guide: [docs/custom-evaluator.md](docs/custom-evaluator.md).
 
 ```bash
 pip install -e ".[claims,gemini]"          # plus anthropic and/or openai for those providers
+                                           # or ".[web]" for all providers and the web page
 export GEMINI_API_KEY=...                  # your own shell; EvalGuard never reads it
 evalharness verify --paper paper.pdf --model gemini:<model id> --n-claims 10 --k-runs 3 \
   --seed 1 --price-per-call 0 --estimate   # plan only: no key, SDK or call needed
@@ -65,7 +74,7 @@ evalharness verify --paper paper.pdf --model gemini:<model id> --n-claims 10 --k
 
 Per model it reports accuracy with a 95% interval, how often a false claim was called supported, how often the verdict flipped between runs, and how many quoted passages really appear in the paper. It shows the plan and cost and waits for approval first. **The paper text and claims are sent to the providers you choose.** Results rank models on this paper and claim set only. Full guide, options and limits: [docs/verify.md](docs/verify.md).
 
-**Prefer a page to a terminal?** `evalharness serve` opens the same comparison in your browser: upload a paper, pick models, paste an API key per provider, and watch the leaderboard fill in. A demo tab shows real precomputed results with no key. Keys pasted into the page are held in memory for that run and never saved or logged. `--hosted` is for a public deployment (every visitor must bring their own key; the server's keys are never used). See [docs/verify.md](docs/verify.md#web-page-evalharness-serve) and [docs/hosting.md](docs/hosting.md) (a free one-click deploy on Render is included).
+**Prefer a page to a terminal?** `evalharness serve` opens the same comparison in your browser (a public copy is at [evalguard-verify.onrender.com](https://evalguard-verify.onrender.com)): upload a paper, pick models from a dropdown per provider, paste an API key per provider, and watch the leaderboard and charts fill in. A "Which model should I pick?" card turns the numbers into advice and says plainly when the data is too thin or the models are tied. A demo tab shows real precomputed results with no key. Keys pasted into the page are held in memory for that run and never saved or logged. `--hosted` is for a public deployment (every visitor must bring their own key; the server's keys are never used). See [docs/verify.md](docs/verify.md#web-page-evalharness-serve) and [docs/hosting.md](docs/hosting.md) (a free one-click deploy on Render is included).
 
 ## Overview
 
@@ -174,9 +183,12 @@ evalharness/
 ├── report_html.py    self-contained HTML report writer (reads `RunResults`)
 ├── evaluators/
 │   ├── fixture.py    `FixtureEvaluator`: offline, no credentials, noisy by design
-├── claimcheck/       the `verify` command: claims.py (labelled claims from a paper), reword.py
-│                     (checked rewrites), providers.py (Anthropic/OpenAI/Gemini), verify.py,
-│                     metrics.py, reuse.py, report.py, source.py (PDF reading), cli.py
+├── claimcheck/       the `verify` and `serve` commands: claims.py (labelled claims from a paper),
+│                     reword.py (checked rewrites), providers.py (Anthropic/OpenAI/Gemini),
+│                     verify.py, metrics.py, runner.py (results assembly), reuse.py, report.py,
+│                     source.py (PDF reading), cli.py, web.py (standard-library server and job
+│                     runner), web_page.html (the page, with inline-SVG charts), demos/ (real
+│                     precomputed results shown on the demo tab)
 ├── perturbations/    one module per perturbation + `registry.py`
 ├── rubrics/          the 4-criterion rubric text (`FOUR_CRITERIA_RUBRIC`)
 └── fixtures/         `loader.py`: bundled demo answers and `.txt` directory loader
@@ -287,6 +299,7 @@ The target recall (0.9) and ε = 3σ are fixed definitions, not options.
 - Custom evaluators run **in-process and unsandboxed**; you are responsible for the code you load. Importing it can run arbitrary code.
 - `evalharness run` and `calibrate` make **no network calls themselves** (no HTTP dependency); network access happens only inside the evaluator you supply. `evalharness verify` is different: it calls the provider you name (Anthropic, OpenAI or Gemini) through that provider's own SDK, and **sends the paper text and claims to it**. The SDKs are optional extras and are imported only when used.
 - Credentials are never printed, logged, saved or put in reports by EvalGuard. The CLI never reads a key itself (the provider SDK reads its own environment variable); the optional web page (`evalharness serve`) accepts a key in the request, passes it straight to the SDK, and drops it when the run ends; error output withholds exception text for evaluator and import failures. `results.json` stores no answer text and no paths. (`verify_results.json` stores the claim sentences, which are quotes from your paper, and the paper's file name; it stores no key.) Do not put secrets in `name`, `identity` or `basis` (they are validated, but heuristically).
+- On the public demo site (or any `--hosted` deployment), the paper and your key pass through that server on their way to the provider. The server keeps the key only until the model clients exist and discards the paper with the run; it logs nothing. Use a confidential paper only on a copy you host yourself.
 - A calibration file and `results.json` are plain files you can inspect. The checksum guards against accidents, not tampering.
 
 ## Understanding the metrics
@@ -394,7 +407,7 @@ pip install -e ".[dev]"
 python -m pytest
 ```
 
-The suite covers calibration validation and methodology, calibration compatibility and experiment metadata, the shared evaluator-output check, metric edge cases (float-noise ties, the ε boundary, empty and degenerate inputs, unachievable recall, duplicate records), perturbation tag validation, no-op detection, the loader, the structure, validation, privacy and atomic writing of `results.json`, the Markdown and HTML reports (including golden reference reports under `tests/golden/`), reproducibility under a fixed seed, CLI input handling and error messages, and the agent skill's two helper scripts. It also passes with `python -m pytest -W error` and with `-W error::UserWarning`. Tests use synthetic scores, the fixture evaluator and stubbed evaluators, so no API key or network is needed. Credential-shaped strings in the tests are deliberately fake inputs that check that such values are rejected and never echoed.
+The suite covers calibration validation and methodology, calibration compatibility and experiment metadata, the shared evaluator-output check, metric edge cases (float-noise ties, the ε boundary, empty and degenerate inputs, unachievable recall, duplicate records), perturbation tag validation, no-op detection, the loader, the structure, validation, privacy and atomic writing of `results.json`, the Markdown and HTML reports (including golden reference reports under `tests/golden/`), reproducibility under a fixed seed, CLI input handling and error messages, and the agent skill's two helper scripts. The `verify` command and the web server have their own offline tests (fake models, a local test server, key-handling and request-validation checks). It also passes with `python -m pytest -W error` and with `-W error::UserWarning`. Tests use synthetic scores, the fixture evaluator and stubbed evaluators, so no API key or network is needed. Credential-shaped strings in the tests are deliberately fake inputs that check that such values are rejected and never echoed.
 
 ## Limitations and future development
 
@@ -410,7 +423,7 @@ The suite covers calibration validation and methodology, calibration compatibili
 - **Fixed four-criterion rubric and fixed perturbation set** (a subset can be chosen); one variant per answer per perturbation; a single 0.9 target recall; all meaning-changing perturbations expect a score decrease.
 - **Not verified:** the shipped Anthropic example has not been run against the live API. Python 3.10 and 3.13 are untested. Windows is untested. The skill's workflow documents `--evaluator module:Class` and cost approval but has not been exercised by an agent against a real custom evaluator.
 - **Output.** `results.json`, Markdown and HTML only; no CSV; no run-to-run comparison command.
-- **`verify` ranks models on one paper and one claim set,** with labels made by mechanical edits (some sentences lose meaning out of context, so a few labels may be unfair) and plain true claims that are copied sentences. A reworded claim is checked by code but can still shift meaning slightly. It has not been run against every provider's live API by the author; the SDK calls are covered by tests with the network replaced. See [docs/verify.md](docs/verify.md).
+- **`verify` ranks models on one paper and one claim set,** with labels made by mechanical edits (some sentences lose meaning out of context, so a few labels may be unfair) and plain true claims that are copied sentences. A reworded claim is checked by code but can still shift meaning slightly. It has been run live by the author against Gemini models only; the Anthropic and OpenAI adapters are covered by tests with the network replaced, so expect to report issues there. See [docs/verify.md](docs/verify.md).
 
 ### Not implemented (ideas, not commitments)
 
