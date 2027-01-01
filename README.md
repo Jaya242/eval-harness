@@ -1,26 +1,108 @@
-# EvalGuard: LLM Evaluator Reliability Testing
+# EvalGuard
 
-**Test the evaluator, not just the AI output.** EvalGuard is a local Python command-line tool that measures how reliable an LLM-based grader (an "LLM-as-a-judge") is: how much its scores wobble on identical input, whether harmless rewrites move them, and whether it notices real damage. You plug in your own grader as a small Python class; EvalGuard is not tied to any LLM provider and is not itself a judge. (The Python package and command are named `evalharness`.)
+**Which AI model can you trust?** EvalGuard helps you find out with evidence, not a hunch. It does two things:
 
-**Try it live:** [evalguard-verify.onrender.com](https://evalguard-verify.onrender.com). Compare models at checking claims from a paper, in your browser. The demo tab shows real results and needs no key; to run your own comparison you paste your own API key, which is used for that one run and never stored. The free host sleeps when idle, so the first load can take up to a minute.
+1. **Compares models** (Claude, GPT, Gemini) on how well they check claims against a paper, and on how steady their answers are.
+2. **Tests an AI grader** (an "LLM-as-a-judge") to see whether its scores can be relied on.
 
-> **Reliability is not correctness.** EvalGuard measures stability and sensitivity. A grader can be perfectly consistent and consistently wrong. No number here shows its grades are right.
+### [Try the live demo: evalguard-verify.onrender.com](https://evalguard-verify.onrender.com)
 
-**Also: `evalharness verify` and `evalharness serve`.** Compare models (Anthropic, OpenAI, Gemini) at checking claims against a paper, with the paper as its own answer key: which model is right most often, and which gives the same answer when asked again. Use it from the command line or from a web page with charts and a model-picking guide. See [Compare models on claims](#compare-models-on-claims-verify), [docs/verify.md](docs/verify.md) and [docs/hosting.md](docs/hosting.md).
+No install needed. The demo tab shows real results without a key. To run your own paper you bring your own API key, which the server never stores. The free host sleeps when idle, so the first load can take up to a minute.
 
-**Agent skill:** a guided, approval-gated workflow that lets an AI coding agent run EvalGuard for you is listed on Agensi: [https://www.agensi.io/skills/llm-evaluator-reliability-engineer](https://www.agensi.io/skills/llm-evaluator-reliability-engineer).
+![The EvalGuard web page: summary cards and the model-picking advice](docs/images/verify-overview.png)
+
+**Contents:** [Why it exists](#why-it-exists) · [Two tools in one](#two-tools-in-one) · [Compare models on claims](#compare-models-on-claims) · [Test an AI grader](#test-an-ai-grader-for-reliability) · [Security and privacy](#security-and-privacy) · [Limitations](#limitations-and-future-development) · [More docs](docs/)
+
+## Why it exists
+
+AI models now check our claims, summarise our papers and grade our work. But models disagree with each other, and the same model can answer the same question differently twice. Choosing one on reputation alone is a guess. EvalGuard measures how right and how steady a model actually is on *your* material, and tells you plainly when the evidence is too thin to pick a winner.
+
+## Two tools in one
+
+| | **Compare models on claims** | **Test an AI grader** |
+|---|---|---|
+| **Question** | Which model is right most often when checking claims against my paper, and which gives the same answer every time? | How much do my grader's scores wobble, do harmless edits move them, and does it notice real damage? |
+| **You give it** | A paper (PDF, text or Markdown) and the models to compare | A folder of answers and a grader (a small Python class) |
+| **You get** | A leaderboard, charts and plain-language advice | A noise floor, an invariance rate and a regression report |
+| **Needs an API key?** | For your own run, yes. The demo, no. | Only if your grader calls an LLM |
+| **Start here** | [The live site](https://evalguard-verify.onrender.com) or [`evalharness serve`](#run-it-yourself) | [Quick start](#quick-start-no-key-needed) |
+
+**New in 0.2.0:** the model comparison (`verify`), the web page (`serve`) with charts and a model-picking guide, harder reworded claims (`--reword-with`), and a one-click Render deploy ([docs/hosting.md](docs/hosting.md)).
 
 **Who it is for:** AI/ML and applied-AI engineers, LLM application and agent developers, AI startups and agencies, and researchers who use an LLM to score other models' answers and want to know whether those scores can be trusted. The model comparison (`verify`) also suits anyone choosing between models for a document-checking task.
 
 **What it does not do:** it is not a chatbot, a monitoring dashboard, a factuality checker or a replacement for LangSmith, DeepEval, Braintrust or MLflow. It does not tell you whether your grader is correct (human-verified reference scores are not supported yet), and it cannot sandbox the grader code you give it.
 
-## What's new in 0.2.0
+**Agent skill:** a guided, approval-gated workflow that lets an AI coding agent run EvalGuard for you is listed on Agensi: [https://www.agensi.io/skills/llm-evaluator-reliability-engineer](https://www.agensi.io/skills/llm-evaluator-reliability-engineer).
 
-- **`evalharness verify`:** compare models on claims checked against a paper, with a 95% range, flip rate, false-support rate and quote checking; `--reword-with` makes harder, reworded claims.
-- **`evalharness serve`:** the same comparison as a web page with charts, a "which model should I pick?" guide, a model dropdown per provider, a light and a dark theme, and a hosted mode where every visitor brings their own key.
-- **Hosting:** a Render blueprint (`render.yaml`) and [docs/hosting.md](docs/hosting.md).
+## Compare models on claims
 
-## Quick start
+### How it works
+
+1. **You give it a paper** (PDF, .txt or .md).
+2. **It builds a test from the paper itself.** Real sentences become the **true claims**. Each gets a **false twin** made by changing one number, adding a "not", or swapping a word. The paper is its own answer key, so nobody has to label anything.
+3. **Every model you pick judges every claim:** "supported", "contradicted" or "not stated", and must quote the passage that proves it. Code checks the quote really appears in the paper.
+4. **Each claim is asked several times**, so the tool can measure how steady a model is.
+5. **You get a leaderboard, charts and advice.** Add a "claim rewriter" model for harder, reworded claims, so a model cannot pass by matching the paper's exact sentence.
+
+![Leaderboard and charts](docs/images/verify-charts.png)
+
+### What the numbers mean
+
+| Number | Plain meaning |
+|---|---|
+| **Accuracy** | How often the model's most common answer across runs was right |
+| **95% range** | Where its true accuracy probably sits. It is wide when there are few claims, and overlapping ranges mean the models cannot be told apart |
+| **Flip rate** | How often it changed its answer between runs (noise). Lower is steadier |
+| **False support** | How often it called a *false* claim supported. This is the worst mistake |
+| **Quote found** | How many of its quoted passages really exist in the paper |
+
+### Choosing a model from the results
+
+- **Ranges overlap or models tie?** The page says so. Use a longer paper (more claims), more runs, or the claim rewriter, then pick on price, speed and rate limits.
+- **A wrong "supported" is costly** (legal, medical, finance)? Weigh *false support* most.
+- **Need the same answer every time?** Weigh *flip rate* most.
+- This ranks models on **one paper and one claim set**. It is not a general ranking. Test on documents like yours.
+
+### Run it yourself
+
+**On your computer** (Python 3.10 or newer):
+
+```bash
+pip install "evalharness[web] @ git+https://github.com/Jaya242/eval-harness@main"
+export GEMINI_API_KEY=...        # or ANTHROPIC_API_KEY / OPENAI_API_KEY, typed in your own terminal
+evalharness serve                # then open http://127.0.0.1:8765
+```
+
+Leave a key box blank on the page and it uses the key from your terminal. An optional, off-by-default "Remember my keys on this device" box keeps keys in your own browser.
+
+![The "run your own" form](docs/images/verify-run.png)
+
+**From the terminal:**
+
+```bash
+evalharness verify --paper paper.pdf \
+  --model gemini:gemini-3.1-flash-lite --model gemini:gemini-3.5-flash-lite \
+  --n-claims 10 --k-runs 3 --seed 1 --price-per-call 0
+```
+
+Add `--estimate` to see the plan and call count without calling any model, and `--reword-with provider:model` for harder claims. It shows the plan and waits for your approval before spending anything. Full options: [docs/verify.md](docs/verify.md).
+
+**Host your own copy:** `evalharness serve --hosted` makes every visitor bring their own key, and the repo includes a free one-click Render deploy. See [docs/hosting.md](docs/hosting.md).
+
+### Keys and privacy
+
+- The paper text and the claims are sent to the model providers you choose. Do not use a confidential paper with a provider you do not trust.
+- On the public demo site (or any hosted copy) the paper and your key pass through that server on the way to the provider. The server keeps the key in memory for the run only and never saves or logs it.
+- Details: [Security and privacy](#security-and-privacy).
+
+## Test an AI grader for reliability
+
+If you use an LLM to score answers, you need to know whether its scores mean anything. EvalGuard scores the same answers repeatedly (the **noise floor**), then scores slightly edited versions: harmless edits such as typos should not move the score, while real damage such as a dropped clause or a false fact should.
+
+> **Reliability is not correctness.** EvalGuard measures stability and sensitivity. A grader can be perfectly consistent and consistently wrong. No number here shows its grades are right.
+
+### Quick start (no key needed)
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -32,7 +114,7 @@ evalharness run --dataset dataset \
 
 That uses a **local demonstration evaluator** (text heuristics plus noise; free; not an LLM) so you can see the workflow with no key. Then see [docs/quickstart.md](docs/quickstart.md), [connect your own evaluator](docs/custom-evaluator.md), the [dataset format](docs/dataset-format.md), the [metrics](docs/metrics.md), the [results.json schema](docs/results-schema.md) and the [demo guide](docs/demo.md) (including the exact steps for a real LLM judge, which needs your own credentials and approval of the cost).
 
-## Bring your own evaluator
+### Bring your own evaluator
 
 ```python
 # my_evaluator.py
@@ -59,22 +141,6 @@ evalharness run --dataset ./dataset --evaluator my_evaluator:MyEvaluator
 - **Credentials.** Use environment variables (`export ANTHROPIC_API_KEY=...` in your own shell). EvalGuard never reads, prints, logs or stores them.
 
 Full guide: [docs/custom-evaluator.md](docs/custom-evaluator.md).
-
-## Compare models on claims (`verify`)
-
-`verify` takes one paper (PDF, text or Markdown) and one or more models, and reports which model checks claims against the paper best and how steady it is. There are no human labels: real sentences from the paper are the true claims, and each has a false twin made by changing a number, a negation or a word. An optional writer model (`--reword-with`) rewords the claims so a model cannot pass by matching the paper's exact sentence; code checks every rewrite.
-
-```bash
-pip install -e ".[claims,gemini]"          # plus anthropic and/or openai for those providers
-                                           # or ".[web]" for all providers and the web page
-export GEMINI_API_KEY=...                  # your own shell; EvalGuard never reads it
-evalharness verify --paper paper.pdf --model gemini:<model id> --n-claims 10 --k-runs 3 \
-  --seed 1 --price-per-call 0 --estimate   # plan only: no key, SDK or call needed
-```
-
-Per model it reports accuracy with a 95% interval, how often a false claim was called supported, how often the verdict flipped between runs, and how many quoted passages really appear in the paper. It shows the plan and cost and waits for approval first. **The paper text and claims are sent to the providers you choose.** Results rank models on this paper and claim set only. Full guide, options and limits: [docs/verify.md](docs/verify.md).
-
-**Prefer a page to a terminal?** `evalharness serve` opens the same comparison in your browser (a public copy is at [evalguard-verify.onrender.com](https://evalguard-verify.onrender.com)): upload a paper, pick models from a dropdown per provider, paste an API key per provider, and watch the leaderboard and charts fill in. A "Which model should I pick?" card turns the numbers into advice and says plainly when the data is too thin or the models are tied. A demo tab shows real precomputed results with no key. The server holds a pasted key in memory for that run only and never saves or logs it; an optional, off-by-default "Remember my keys on this device" box keeps it in your own browser instead. `--hosted` is for a public deployment (every visitor must bring their own key; the server's keys are never used). See [docs/verify.md](docs/verify.md#web-page-evalharness-serve) and [docs/hosting.md](docs/hosting.md) (a free one-click deploy on Render is included).
 
 ## Overview
 
@@ -107,7 +173,7 @@ The bundled rubric has four criteria, each scored 0–10: `understanding`, `stru
 - **HTML reliability report**: the same record as one self-contained page with charts, a drift heatmap and score scatter plots. It has no JavaScript and makes no external request.
 - **Agent skill**: `skills/llm-evaluator-reliability-engineer/` lets an AI coding agent run this harness as a guided, approval-gated workflow (see below).
 
-## How it works
+## How the reliability test works
 
 `evalharness run` executes this pipeline:
 
