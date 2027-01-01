@@ -9,14 +9,13 @@ from typing import List, Optional
 
 import typer
 
-from evalharness import __version__
-from evalharness.claimcheck import metrics as metrics_mod
 from evalharness.claimcheck import report as report_mod
 from evalharness.claimcheck.claims import generate_claims
 from evalharness.claimcheck.providers import ProviderError, make_provider, parse_spec
 from evalharness.claimcheck.source import (
     PaperError, fingerprint, load_paper, strip_references, truncate_at_sentence,
 )
+from evalharness.claimcheck.runner import build_results
 from evalharness.claimcheck.reuse import ReuseError, load_claims
 from evalharness.claimcheck.reword import reword_claims
 from evalharness.claimcheck.verify import error_label, run_model
@@ -139,24 +138,8 @@ def verify(
         ))
     typer.echo("")
 
-    models = []
-    for run in runs:
-        status = "failed" if run.error and not any(run.trials.values()) else ("partial" if run.error else "completed")
-        models.append({
-            "spec": run.spec, "status": status, "error": run.error, "calls_made": run.calls_made,
-            "metrics": metrics_mod.compute(claims, run.trials),
-            "trials": {cid: [c.to_dict() for c in calls] for cid, calls in run.trials.items()},
-        })
-    statuses = {m["status"] for m in models}
-    results = {
-        "tool": "evalguard-claimcheck", "harness_version": __version__,
-        "status": "completed" if statuses == {"completed"} else ("failed" if statuses == {"failed"} else "partial"),
-        "paper": {"name": paper.name, "fingerprint": fingerprint(text), "chars": len(text), "truncated": truncated},
-        "seed": seed_value, "k_runs": k_runs,
-        "claims": [c.to_dict() for c in claims], "models": models,
-    }
-    if claim_style:
-        results["claim_style"] = claim_style
+    results = build_results(paper.name, text, truncated, seed_value, k_runs, claims, claim_style, runs)
+    models = results["models"]
     try:
         out.mkdir(parents=True, exist_ok=True)
         _write_atomic(out / RESULTS_FILENAME, json.dumps(results, indent=2) + "\n")
@@ -175,3 +158,27 @@ def verify(
         typer.echo(f"Report written to {out / REPORT_FILENAME}")
     if results["status"] == "failed":
         raise typer.Exit(code=1)
+
+
+def serve(
+    host: str = typer.Option("127.0.0.1", "--host", help="Address to listen on. Keep 127.0.0.1 to use it on this machine only."),
+    port: int = typer.Option(8765, "--port", min=1, max=65535, help="Port to listen on."),
+    hosted: bool = typer.Option(False, "--hosted", help="Public deployment: every visitor must paste their own API key, and the server's own keys are never used."),
+) -> None:
+    """Open the comparison as a web page (same engine as 'verify')."""
+    from evalharness.claimcheck.web import serve as make_server
+
+    if host not in ("127.0.0.1", "localhost", "::1") and not hosted:
+        raise _fail("Listening beyond this machine needs --hosted, so that visitors bring their own API keys.")
+    try:
+        server = make_server(host, port, hosted)
+    except OSError as exc:
+        raise _fail(f"Could not listen on {host}:{port} ({type(exc).__name__}).") from None
+    typer.echo(f"EvalGuard Verify: http://{host}:{port}/   (Ctrl+C to stop)")
+    typer.echo("Keys pasted into the page are held in memory for the run and never saved or logged.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        typer.echo("\nStopped.")
+    finally:
+        server.server_close()

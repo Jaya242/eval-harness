@@ -75,9 +75,10 @@ app = typer.Typer(
 console = Console()
 err_console = Console(stderr=True)
 
-from evalharness.claimcheck.cli import verify as _verify  # noqa: E402
+from evalharness.claimcheck.cli import serve as _serve, verify as _verify  # noqa: E402
 
 app.command("verify")(_verify)
+app.command("serve")(_serve)
 
 
 def _handle_errors(fn):

@@ -46,4 +46,4 @@ evalharness = "evalharness.cli:app"
 include = ["evalharness*"]
 
 [tool.setuptools.package-data]
-evalharness = ["fixtures/*.json"]
+evalharness = ["fixtures/*.json", "claimcheck/web_page.html", "claimcheck/demos/*.json"]

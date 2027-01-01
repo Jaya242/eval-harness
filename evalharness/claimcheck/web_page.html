@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EvalGuard Verify</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1c1c1a; --muted: #6a6a64; --line: #e2e1dc;
+    --accent: #2f5fd0; --accent-ink: #ffffff; --good: #1f7a4d; --bad: #b3261e; --warn: #9a6700;
+    --good-bg: #e3f3ea; --bad-bg: #fbe6e4; --bar: #d9e2f7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #131312; --card: #1c1c1a; --ink: #ecebe6; --muted: #9c9b93; --line: #33332f;
+      --accent: #7c9cf0; --accent-ink: #10131c; --good: #63c892; --bad: #f2897f; --warn: #e3b341;
+      --good-bg: #17301f; --bad-bg: #3a1b18; --bar: #28314d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  p.sub { color: var(--muted); margin: 0 0 20px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 14px; border-radius: 8px; cursor: pointer; font: inherit; }
+  .tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin: 12px 0 4px; }
+  label small { font-weight: 400; color: var(--muted); }
+  input, select, textarea, button { font: inherit; color: var(--ink); }
+  input[type=text], input[type=password], input[type=number], select, textarea {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  textarea { min-height: 90px; resize: vertical; }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .row > * { flex: 1 1 140px; }
+  .row .narrow { flex: 0 0 auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border: 0; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  button.primary:disabled { opacity: .5; cursor: not-allowed; }
+  button.ghost { background: transparent; border: 1px solid var(--line); padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+  .note { color: var(--muted); font-size: 13px; }
+  .plan { background: var(--bar); border-radius: 8px; padding: 10px 12px; margin: 14px 0; font-size: 14px; }
+  .error { background: var(--bad-bg); color: var(--bad); border-radius: 8px; padding: 10px 12px; margin: 12px 0; }
+  .progress { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 8px 0; }
+  .progress > div { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  .scroll { overflow-x: auto; }
+  .bar { position: relative; height: 22px; background: var(--bar); border-radius: 4px; min-width: 120px; }
+  .bar > span.fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 4px; opacity: .85; }
+  .bar > span.ci { position: absolute; top: 5px; height: 12px; border: 2px solid var(--ink); border-top: 0; border-bottom: 0; opacity: .5; }
+  .bar > span.txt { position: absolute; left: 8px; top: 1px; font-weight: 600; font-size: 13px; color: var(--accent-ink); mix-blend-mode: normal; text-shadow: 0 0 3px rgba(0,0,0,.35); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .pill.good { background: var(--good-bg); color: var(--good); }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .pill.muted { background: var(--line); color: var(--muted); }
+  .claim { max-width: 460px; }
+  .plain { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  details { margin: 6px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  ul.tight { margin: 6px 0 0; padding-left: 20px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>EvalGuard Verify</h1>
+  <p class="sub">Which model checks claims against a paper best, and how steady is it? The paper is its own answer key: real sentences are the true claims, and each has a false twin made by changing a number, a negation or a word.</p>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-run" aria-selected="true">Run your own</button>
+    <button class="tab" role="tab" id="tab-demo" aria-selected="false">See a demo</button>
+  </div>
+
+  <section id="run-panel">
+    <div class="card">
+      <h2>1. The paper</h2>
+      <label for="file">Upload a PDF, .txt or .md <small>(up to <span id="lim-mb">10</span> MB)</small></label>
+      <input type="file" id="file" accept=".pdf,.txt,.md">
+      <label for="paste">or paste the text</label>
+      <textarea id="paste" placeholder="Paste the paper text here if you have no file"></textarea>
+    </div>
+
+    <div class="card">
+      <h2>2. Models to compare</h2>
+      <div id="models"></div>
+      <button class="ghost" id="add-model" type="button">+ Add a model</button>
+      <p class="note" id="model-limit"></p>
+      <datalist id="ids-anthropic"><option value="claude-haiku-5-5"><option value="claude-sonnet-5-5"><option value="claude-opus-5-5"></datalist>
+      <datalist id="ids-gemini"><option value="gemini-3.1-flash-lite"><option value="gemini-3.5-flash-lite"></datalist>
+      <datalist id="ids-openai"></datalist>
+
+      <h2 style="margin-top:18px">API keys</h2>
+      <div id="keys"></div>
+      <p class="note" id="key-note"></p>
+    </div>
+
+    <div class="card">
+      <h2>3. Settings</h2>
+      <div class="grid">
+        <div><label for="pairs">Claim pairs <small>(true + false)</small></label><input type="number" id="pairs" value="10" min="1" max="10"></div>
+        <div><label for="runs">Runs per claim <small>(measures noise)</small></label><input type="number" id="runs" value="3" min="1" max="3"></div>
+        <div><label for="seed">Seed <small>(optional)</small></label><input type="text" id="seed" inputmode="numeric" placeholder="random"></div>
+      </div>
+      <label for="writer">Harder claims: a model that rewords them <small>(optional, provider:model, for example gemini:gemma-4-31b-it)</small></label>
+      <input type="text" id="writer" placeholder="leave empty for plain claims" autocomplete="off">
+      <div class="plan" id="plan"></div>
+      <div class="error hidden" id="err"></div>
+      <button class="primary" id="go" type="button">Run the comparison</button>
+      <p class="note">The paper text and every claim go to each provider you pick. Nothing is stored after the run; results vanish after an hour.</p>
+      <div id="progress" class="hidden">
+        <div id="prog-text"></div>
+        <div class="progress"><div id="prog-bar"></div></div>
+      </div>
+    </div>
+    <div id="run-results"></div>
+  </section>
+
+  <section id="demo-panel" class="hidden">
+    <div class="card">
+      <h2>Precomputed results</h2>
+      <p class="note">Real runs, no key needed. Pick one.</p>
+      <div id="demo-list"></div>
+    </div>
+    <div id="demo-results"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const pct = (x) => (x === null || x === undefined ? "n/a" : Math.round(100 * x) + "%");
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") el.className = v; else if (k === "style") el.style.cssText = v; else el.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid !== null && kid !== undefined) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+let config = { hosted: false, providers: ["anthropic", "openai", "gemini"], limits: { models: 3, pairs: 10, runs: 3, calls: 250, paper_mb: 10 }, demos: [] };
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let body = {};
+  try { body = await r.json(); } catch (e) { /* not JSON */ }
+  if (!r.ok) throw new Error(body.error || ("Request failed (" + r.status + ")"));
+  return body;
+}
+
+/* ---------- models and keys ---------- */
+const DEFAULTS = [["gemini", "gemini-3.1-flash-lite"], ["gemini", "gemini-3.5-flash-lite"]];
+function addModel(provider, model) {
+  if ($("models").children.length >= config.limits.models) return;
+  const sel = h("select", { "aria-label": "Provider" }, ...config.providers.map((p) => h("option", { value: p }, p)));
+  sel.value = provider || config.providers[0];
+  const id = h("input", { type: "text", placeholder: "model id", "aria-label": "Model id", autocomplete: "off" });
+  id.value = model || "";
+  const sync = () => { id.setAttribute("list", "ids-" + sel.value); refresh(); };
+  const rm = h("button", { class: "ghost narrow", type: "button", "aria-label": "Remove model" }, "Remove");
+  const row = h("div", { class: "row" }, sel, id, rm);
+  rm.onclick = () => { row.remove(); refresh(); };
+  sel.onchange = sync; id.oninput = refresh;
+  $("models").append(row);
+  sync();
+}
+function modelRows() {
+  return [...$("models").children].map((r) => ({ provider: r.querySelector("select").value, model: r.querySelector("input").value.trim() }));
+}
+function usedProviders() {
+  const set = new Set(modelRows().map((m) => m.provider));
+  const w = $("writer").value.trim();
+  if (w.includes(":")) set.add(w.split(":")[0]);
+  return [...set].filter((p) => config.providers.includes(p));
+}
+function renderKeys() {
+  const wrap = $("keys");
+  const existing = {};
+  for (const inp of wrap.querySelectorAll("input")) existing[inp.dataset.provider] = inp.value;
+  wrap.replaceChildren();
+  for (const p of usedProviders()) {
+    const inp = h("input", { type: "password", autocomplete: "off", "data-provider": p, placeholder: config.hosted ? p + " API key" : p + " API key (blank: use the server's environment)" });
+    inp.value = existing[p] || "";
+    wrap.append(h("label", {}, p + " key"), inp);
+  }
+}
+function planText() {
+  const models = new Set(modelRows().filter((m) => m.model).map((m) => m.provider + ":" + m.model)).size;
+  const pairs = +$("pairs").value || 0, runs = +$("runs").value || 0;
+  const writer = $("writer").value.trim() ? 2 * pairs : 0;
+  const calls = models * 2 * pairs * runs + writer;
+  return { calls, text: models + " model(s) x " + 2 * pairs + " claims x " + runs + " runs" + (writer ? " + " + writer + " claim-writing calls" : "") + " = " + calls + " calls. Provider free tiers and prices apply; this tool does not add a charge." };
+}
+function refresh() {
+  renderKeys();
+  $("plan").textContent = planText().text;
+  $("model-limit").textContent = "Up to " + config.limits.models + " models and " + config.limits.calls + " calls per run.";
+  $("key-note").textContent = config.hosted
+    ? "Your key is sent with this one request, held in memory while it runs, and never saved or logged."
+    : "Keys you paste here are held in memory for the run and never saved. Leave one blank to use the provider's environment variable on the machine running this page.";
+}
+
+/* ---------- results ---------- */
+function ciBar(value, ci) {
+  const bar = h("div", { class: "bar" });
+  if (value === null || value === undefined) return h("span", { class: "note" }, "n/a");
+  bar.append(h("span", { class: "fill", style: "width:" + 100 * value + "%" }));
+  if (ci) bar.append(h("span", { class: "ci", style: "left:" + 100 * ci[0] + "%;width:" + Math.max(0.5, 100 * (ci[1] - ci[0])) + "%" }));
+  bar.append(h("span", { class: "txt" }, pct(value)));
+  bar.title = ci ? "95% interval " + pct(ci[0]) + " to " + pct(ci[1]) : "";
+  return bar;
+}
+function sortModels(models) {
+  return [...models].sort((a, b) => ((b.metrics.majority_accuracy ?? -1) - (a.metrics.majority_accuracy ?? -1)) ||
+    ((a.metrics.flip_rate ?? 1) - (b.metrics.flip_rate ?? 1)));
+}
+function renderResults(r, into, reportMd) {
+  into.replaceChildren();
+  const card = h("div", { class: "card" });
+  const style = r.claim_style && r.claim_style.writer
+    ? "Claims reworded by " + r.claim_style.writer + " (" + r.claim_style.reworded + " reworded, " + r.claim_style.kept_plain + " kept plain wording)."
+    : "Plain claims (copied or mechanically edited from the paper).";
+  card.append(h("h2", {}, "Leaderboard"),
+    h("p", { class: "note" }, r.paper.name + " | " + r.claims.length + " claims | " + r.k_runs + " runs each | seed " + r.seed + " | " + style + (r.paper.truncated ? " | paper was truncated" : "")));
+  const head = h("tr", {}, ...["Model", "Accuracy (95% range)", "Correct every run", "Flip rate", "False support", "Quote found in paper"].map((t) => h("th", {}, t)));
+  const body = h("tbody");
+  for (const m of sortModels(r.models)) {
+    const x = m.metrics;
+    body.append(h("tr", {},
+      h("td", {}, m.spec, m.status !== "completed" ? h("div", { class: "note" }, m.status + (m.error ? ": " + m.error.type : "")) : null),
+      h("td", { style: "min-width:170px" }, ciBar(x.majority_accuracy, x.majority_accuracy_ci95)),
+      h("td", {}, pct(x.correct_every_run)), h("td", {}, pct(x.flip_rate)), h("td", {}, pct(x.false_support_rate)), h("td", {}, pct(x.evidence_valid_rate))));
+  }
+  card.append(h("div", { class: "scroll" }, h("table", {}, h("thead", {}, head), body)));
+  card.append(h("ul", { class: "tight note" },
+    h("li", {}, "Accuracy: share of claims where the most common answer across runs matches the label. The range is wide when there are few claims."),
+    h("li", {}, "Flip rate: how often a model changed its answer between runs (noise). False support: how often it called a false claim supported."),
+    h("li", {}, "Labels come from the paper by construction, not from a person. This ranks models on this paper and claim set only, not in general.")));
+  if (reportMd) {
+    const dl = h("button", { class: "ghost", type: "button" }, "Download report (.md)");
+    dl.onclick = () => save("verify_report.md", reportMd, "text/markdown");
+    const dj = h("button", { class: "ghost", type: "button", style: "margin-left:8px" }, "Download results (.json)");
+    dj.onclick = () => save("verify_results.json", JSON.stringify(r, null, 2), "application/json");
+    card.append(h("div", { style: "margin-top:10px" }, dl, dj));
+  }
+  into.append(card);
+
+  for (const m of sortModels(r.models)) {
+    const x = m.metrics;
+    const kinds = Object.entries(x.contradicted_by_kind || {}).map(([k, v]) => h("li", {}, "Caught by " + k + " change: " + v.correct + " of " + v.total));
+    into.append(h("details", { class: "card" }, h("summary", {}, m.spec),
+      h("ul", { class: "tight" },
+        h("li", {}, "True claims answered correctly: " + pct(x.supported_recall)),
+        h("li", {}, "False claims answered correctly: " + pct(x.contradicted_recall)),
+        h("li", {}, "Said \"not stated\": " + pct(x.not_stated_rate) + " | unparseable: " + pct(x.unparseable_rate)),
+        ...kinds)));
+  }
+
+  const cols = sortModels(r.models);
+  const ctable = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Claim"), h("th", {}, "Truth"), ...cols.map((m) => h("th", {}, m.spec.split(":")[1] || m.spec)))));
+  const cbody = h("tbody");
+  for (const c of r.claims) {
+    const cell = h("td", { class: "claim" }, c.text);
+    if (c.plain) cell.append(h("div", { class: "plain" }, "Plain wording: " + c.plain));
+    const row = h("tr", {}, cell, h("td", {}, c.label === "supported" ? "true" : "false (" + c.kind + ")"));
+    for (const m of cols) {
+      const calls = (m.trials || {})[c.id] || [];
+      const right = calls.filter((k) => k.verdict === c.label).length;
+      const td = h("td", {});
+      td.append(calls.length ? h("span", { class: "pill " + (right === calls.length ? "good" : right === 0 ? "bad" : "muted") }, right + "/" + calls.length) : h("span", { class: "note" }, "-"));
+      row.append(td);
+    }
+    cbody.append(row);
+  }
+  ctable.append(cbody);
+  into.append(h("details", { class: "card" }, h("summary", {}, "Every claim, and how each model did (correct runs)"), h("div", { class: "scroll" }, ctable)));
+}
+function save(name, text, type) {
+  const a = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.append(a); a.click(); a.remove();
+}
+
+/* ---------- running ---------- */
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = () => reject(new Error("The file could not be read."));
+    reader.readAsDataURL(file);
+  });
+}
+function showError(msg) { $("err").textContent = msg; $("err").classList.toggle("hidden", !msg); }
+async function go() {
+  showError("");
+  const keys = {};
+  for (const inp of $("keys").querySelectorAll("input")) if (inp.value.trim()) keys[inp.dataset.provider] = inp.value.trim();
+  const models = modelRows();
+  if (!models.length || models.some((m) => !m.model)) return showError("Fill in a model id for every model row.");
+  const file = $("file").files[0];
+  const text = $("paste").value;
+  if (!file && !text.trim()) return showError("Add a paper: upload a file or paste its text.");
+  if (file && file.size > config.limits.paper_mb * 1024 * 1024) return showError("That file is larger than " + config.limits.paper_mb + " MB.");
+  const plan = planText();
+  if (plan.calls > config.limits.calls) return showError("That is " + plan.calls + " calls; the limit is " + config.limits.calls + ".");
+  const body = {
+    paper: file ? { name: file.name, data_base64: await fileToBase64(file) } : { text },
+    models, keys, pairs: +$("pairs").value, runs: +$("runs").value, seed: $("seed").value.trim() || null,
+    reword_with: $("writer").value.trim() || null,
+  };
+  $("go").disabled = true; $("run-results").replaceChildren();
+  $("progress").classList.remove("hidden"); $("prog-text").textContent = "Starting..."; $("prog-bar").style.width = "0";
+  try {
+    const { id } = await api("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    for (const inp of $("keys").querySelectorAll("input")) inp.value = "";  // the server has them now
+    await poll(id);
+  } catch (e) {
+    showError(e.message);
+  } finally {
+    $("go").disabled = false; $("progress").classList.add("hidden");
+  }
+}
+async function poll(id) {
+  for (;;) {
+    const j = await api("/api/jobs/" + encodeURIComponent(id));
+    if (j.phase === "failed") throw new Error(j.error || "The run failed.");
+    if (j.phase === "done") return renderResults(j.results, $("run-results"), j.report_markdown);
+    const label = { queued: "Queued", reading: "Reading the paper", rewording: "Rewording claims with " + j.model, testing: "Testing " + j.model + " (" + j.model_index + " of " + j.model_count + ")" }[j.phase] || j.phase;
+    $("prog-text").textContent = label + (j.total ? ": claim " + j.done + " of " + j.total : "");
+    $("prog-bar").style.width = (j.total ? Math.round(100 * j.done / j.total) : 5) + "%";
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+}
+
+/* ---------- demo + tabs ---------- */
+function showTab(which) {
+  const run = which === "run";
+  $("run-panel").classList.toggle("hidden", !run); $("demo-panel").classList.toggle("hidden", run);
+  $("tab-run").setAttribute("aria-selected", String(run)); $("tab-demo").setAttribute("aria-selected", String(!run));
+}
+async function openDemo(id) {
+  try { renderResults(await api("/api/demos/" + encodeURIComponent(id)), $("demo-results"), null); }
+  catch (e) { $("demo-results").replaceChildren(h("div", { class: "error" }, e.message)); }
+}
+(async function init() {
+  try { config = await api("/api/config"); } catch (e) { /* keep defaults */ }
+  $("lim-mb").textContent = config.limits.paper_mb;
+  $("pairs").max = config.limits.pairs; $("runs").max = config.limits.runs;
+  for (const d of config.demos) {
+    const b = h("button", { class: "ghost", type: "button", style: "display:block;margin-bottom:8px" }, d.title + " | " + d.models);
+    b.onclick = () => openDemo(d.id);
+    $("demo-list").append(b);
+  }
+  for (const [p, m] of DEFAULTS) if (config.providers.includes(p)) addModel(p, m);
+  $("add-model").onclick = () => addModel();
+  for (const id of ["pairs", "runs", "writer"]) $(id).oninput = refresh;
+  $("go").onclick = go;
+  $("tab-run").onclick = () => showTab("run"); $("tab-demo").onclick = () => showTab("demo");
+  if (config.demos.length) openDemo(config.demos[0].id);
+  if (location.hash === "#demo") showTab("demo");
+  refresh();
+})();
+</script>
+</body>
+</html>

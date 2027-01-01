@@ -1,0 +1,936 @@
+{
+  "tool": "evalguard-claimcheck",
+  "harness_version": "0.1.1",
+  "status": "completed",
+  "paper": {
+    "name": "2026.retroeval-main.8.pdf",
+    "fingerprint": "2f0a7e62a6975b8e",
+    "chars": 23236,
+    "truncated": false
+  },
+  "seed": 1,
+  "k_runs": 3,
+  "claims": [
+    {
+      "id": "p001-s",
+      "pair_id": "p001",
+      "text": "In absolute terms, the number of human-evaluated papers has grown substantially \u2013 from around 550 per year in 2018\u20132019 to over 650 in 2025 \u2013 but this tracks the overall growth of the field rather than a shift in evaluation culture.",
+      "label": "supported",
+      "kind": "original"
+    },
+    {
+      "id": "p001-c",
+      "pair_id": "p001",
+      "text": "While the quantity of papers involving human evaluation has not grown significantly in absolute terms\u2014rising from roughly 550 annually during 2018\u20132019 to more than 650 by 2025\u2014this trend reflects the general expansion of the field instead of a fundamental change in evaluation culture.",
+      "label": "contradicted",
+      "kind": "negation",
+      "plain": "In absolute terms, the number of human-evaluated papers has not grown substantially \u2013 from around 550 per year in 2018\u20132019 to over 650 in 2025 \u2013 but this tracks the overall growth of the field rather than a shift in evaluation culture."
+    },
+    {
+      "id": "p002-s",
+      "pair_id": "p002",
+      "text": "The field has come a long way: before 1990, between 38% and 83% of NLG papers in each five-year period reported no evaluation at all, and the share only dropped below 20% after 2005.",
+      "label": "supported",
+      "kind": "original"
+    },
+    {
+      "id": "p002-c",
+      "pair_id": "p002",
+      "text": "The field has come a long way: before 1993, between 38% and 83% of NLG papers in each five-year period reported no evaluation at all, and the share only dropped below 20% after 2005.",
+      "label": "contradicted",
+      "kind": "number"
+    },
+    {
+      "id": "p003-s",
+      "pair_id": "p003",
+      "text": "Human evaluation rates vary across NLG tasks, though less dramatically than one might expect: question generation has the highest rate at roughly 53%, while most other tasks cluster between 37% and 47%.",
+      "label": "supported",
+      "kind": "original"
+    },
+    {
+      "id": "p003-c",
+      "pair_id": "p003",
+      "text": "Human evaluation rates vary across NLG tasks, though more dramatically than one might expect: question generation has the highest rate at roughly 53%, while most other tasks cluster between 37% and 47%.",
+      "label": "contradicted",
+      "kind": "antonym"
+    },
+    {
+      "id": "p004-s",
+      "pair_id": "p004",
+      "text": "LLM-as-a-judge has become standard practice in under two years: 109 papers in 2024 and 224 in 2025, up from near-zero before 2023.",
+      "label": "supported",
+      "kind": "original"
+    },
+    {
+      "id": "p004-c",
+      "pair_id": "p004",
+      "text": "LLM-as-a-judge has become standard practice in under two years: 109 papers in 2024 and 224 in 2025, up from near-zero after 2023.",
+      "label": "contradicted",
+      "kind": "antonym"
+    },
+    {
+      "id": "p005-s",
+      "pair_id": "p005",
+      "text": "As pressure to produce volume mounts, the process of evaluation\u2014the essential mechanism for certifying progress in the field\u2014threatens to devolve into a mere formality instead of remaining a guarantee.",
+      "label": "supported",
+      "kind": "original",
+      "plain": "Amid this pressure for volume, evaluation, which is the primary mechanism to certify the field\u2019s progress, risks becoming a formality rather than a guarantee."
+    },
+    {
+      "id": "p005-c",
+      "pair_id": "p005",
+      "text": "Amid this pressure for volume, evaluation, which is not the primary mechanism to certify the field\u2019s progress, risks becoming a formality rather than a guarantee.",
+      "label": "contradicted",
+      "kind": "negation"
+    },
+    {
+      "id": "p006-s",
+      "pair_id": "p006",
+      "text": "With an overall rate of approximately 28%, machine translation stands out as the distinct outlier, a position attributable to the uniquely mature ecosystem of automatic metrics it possesses.",
+      "label": "supported",
+      "kind": "original",
+      "plain": "Machine translation is the clear outlier at around 28% overall, reflecting its uniquely mature automatic metric ecosystem."
+    },
+    {
+      "id": "p006-c",
+      "pair_id": "p006",
+      "text": "Representing a clear outlier at roughly 43% overall, machine translation mirrors the uniquely mature state of its automatic metric ecosystem.",
+      "label": "contradicted",
+      "kind": "number",
+      "plain": "Machine translation is the clear outlier at around 43% overall, reflecting its uniquely mature automatic metric ecosystem."
+    },
+    {
+      "id": "p007-s",
+      "pair_id": "p007",
+      "text": "Nevertheless, its utilization has experienced a steep decrease during the previous decade, falling to a mere 6.1% in 2025, which includes 17.7% for machine translation specifically.",
+      "label": "supported",
+      "kind": "original",
+      "plain": "Over the last decade, however, its use has declined sharply, dropping to just 6.1% in 2025 (and 17.7% in machine translation specifically)."
+    },
+    {
+      "id": "p007-c",
+      "pair_id": "p007",
+      "text": "Over the last decade, however, its use has declined sharply, dropping to just 21.1% in 2025 (and 17.7% in machine translation specifically).",
+      "label": "contradicted",
+      "kind": "number"
+    },
+    {
+      "id": "p008-s",
+      "pair_id": "p008",
+      "text": "In contrast, Likert-scale rating has experienced substantial growth, rising from 13.8% in 2015 to become the most prevalent approach at 28.7% in 2025.",
+      "label": "supported",
+      "kind": "original"
+    },
+    {
+      "id": "p008-c",
+      "pair_id": "p008",
+      "text": "In contrast, Likert-scale rating has experienced substantial growth, rising from 28.8% in 2015 to become the most prevalent approach at 28.7% in 2025.",
+      "label": "contradicted",
+      "kind": "number"
+    },
+    {
+      "id": "p009-s",
+      "pair_id": "p009",
+      "text": "The cyclical patterns in our data \u2013 faithfulness returning after a decade of absence, coherence and relevance waxing and waning with shifts in task popularity \u2013 suggest that the field\u2019s evaluation vocabulary is smaller and more stable than its rapid growth might imply.",
+      "label": "supported",
+      "kind": "original"
+    },
+    {
+      "id": "p009-c",
+      "pair_id": "p009",
+      "text": "The cyclical patterns in our data \u2013 faithfulness returning after a decade of absence, coherence and relevance waxing and waning with shifts in task popularity \u2013 suggest that the field\u2019s evaluation vocabulary is not smaller and more stable than its rapid growth might imply.",
+      "label": "contradicted",
+      "kind": "negation"
+    },
+    {
+      "id": "p010-s",
+      "pair_id": "p010",
+      "text": "Although human evaluation via task-based assessments continues to serve as the definitive measure of quality, automatic metrics constitute a structural necessity within contemporary NLG engineering.",
+      "label": "supported",
+      "kind": "original",
+      "plain": "Automatic metrics are thus a structural necessity in modern NLG engineering, even if human evaluation through the use of task-based evaluations remains the ultimate arbiter of quality."
+    },
+    {
+      "id": "p010-c",
+      "pair_id": "p010",
+      "text": "While human assessment via task-based evaluations continues to serve as the definitive measure of quality, automatic metrics are not a structural requirement for contemporary NLG engineering.",
+      "label": "contradicted",
+      "kind": "negation",
+      "plain": "Automatic metrics are not thus a structural necessity in modern NLG engineering, even if human evaluation through the use of task-based evaluations remains the ultimate arbiter of quality."
+    }
+  ],
+  "models": [
+    {
+      "spec": "gemini:gemini-3.5-flash-lite",
+      "status": "completed",
+      "error": null,
+      "calls_made": 60,
+      "metrics": {
+        "claims_scored": 20,
+        "calls": 60,
+        "majority_accuracy": 0.9,
+        "majority_accuracy_ci95": [
+          0.6989617935882066,
+          0.9721341060158468
+        ],
+        "call_accuracy": 0.8833333333333333,
+        "correct_every_run": 0.85,
+        "flip_rate": 0.05,
+        "supported_recall": 1.0,
+        "contradicted_recall": 0.7666666666666667,
+        "false_support_rate": 0.23333333333333334,
+        "not_stated_rate": 0.0,
+        "unparseable_rate": 0.0,
+        "evidence_valid_rate": 0.9833333333333333,
+        "evidence_missing_rate": 0.0,
+        "contradicted_by_kind": {
+          "antonym": {
+            "correct": 1,
+            "total": 2
+          },
+          "negation": {
+            "correct": 3,
+            "total": 4
+          },
+          "number": {
+            "correct": 4,
+            "total": 4
+          }
+        }
+      },
+      "trials": {
+        "p001-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p001-c": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p002-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p002-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p003-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p003-c": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p004-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p004-c": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p005-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p005-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p006-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p006-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p007-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p007-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p008-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p008-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": false
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p009-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p009-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p010-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p010-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ]
+      }
+    },
+    {
+      "spec": "gemini:gemini-3.1-flash-lite",
+      "status": "completed",
+      "error": null,
+      "calls_made": 60,
+      "metrics": {
+        "claims_scored": 20,
+        "calls": 60,
+        "majority_accuracy": 0.95,
+        "majority_accuracy_ci95": [
+          0.7638641064874331,
+          0.9911187805671268
+        ],
+        "call_accuracy": 0.95,
+        "correct_every_run": 0.95,
+        "flip_rate": 0.0,
+        "supported_recall": 1.0,
+        "contradicted_recall": 0.9,
+        "false_support_rate": 0.1,
+        "not_stated_rate": 0.0,
+        "unparseable_rate": 0.0,
+        "evidence_valid_rate": 1.0,
+        "evidence_missing_rate": 0.0,
+        "contradicted_by_kind": {
+          "antonym": {
+            "correct": 2,
+            "total": 2
+          },
+          "negation": {
+            "correct": 3,
+            "total": 4
+          },
+          "number": {
+            "correct": 4,
+            "total": 4
+          }
+        }
+      },
+      "trials": {
+        "p001-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p001-c": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p002-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p002-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p003-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p003-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p004-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p004-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p005-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p005-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p006-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p006-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p007-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p007-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p008-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p008-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p009-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p009-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p010-s": [
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "supported",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ],
+        "p010-c": [
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          },
+          {
+            "verdict": "contradicted",
+            "evidence_given": true,
+            "evidence_valid": true
+          }
+        ]
+      }
+    }
+  ],
+  "claim_style": {
+    "writer": "gemini:gemini-3.1-flash-lite",
+    "reworded": 7,
+    "kept_plain": 13,
+    "rejected": {
+      "off_topic": 7,
+      "copied_wording": 5,
+      "numbers_changed": 1
+    }
+  }
+}
