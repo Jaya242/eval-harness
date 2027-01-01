@@ -5,88 +5,172 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EvalGuard Verify</title>
 <style>
+  /* Theme: "Paper" (light) and "Ink" (dark). Fonts are system stacks on purpose: the page loads nothing
+     from other sites, so keys and papers never touch a font or analytics server. */
   :root {
-    --bg: #f7f7f5; --card: #ffffff; --ink: #1c1c1a; --muted: #6a6a64; --line: #e2e1dc;
-    --accent: #2f5fd0; --accent-ink: #ffffff; --good: #1f7a4d; --bad: #b3261e; --warn: #9a6700;
-    --good-bg: #e3f3ea; --bad-bg: #fbe6e4; --bar: #d9e2f7;
+    --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --bg: #f3efe6; --surface: #fbf9f3; --surface-2: #f1ede1; --ink: #1d2620; --muted: #64705f; --line: #ddd7c8;
+    --accent: #0d6b5f; --accent-ink: #ffffff; --accent-soft: #d9ebe5; --dot: #d6cfbd; --glow: rgba(13,107,95,.10);
+    --good: #1d7a48; --good-bg: #dcefe3; --bad: #b3362b; --bad-bg: #f7e0dc; --warn: #a36a00; --warn-bg: #f6ebcf;
+    --track: #e4dfd0; --shadow: 0 1px 2px rgba(29,38,32,.06), 0 6px 20px rgba(29,38,32,.05);
+    color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #131312; --card: #1c1c1a; --ink: #ecebe6; --muted: #9c9b93; --line: #33332f;
-      --accent: #7c9cf0; --accent-ink: #10131c; --good: #63c892; --bad: #f2897f; --warn: #e3b341;
-      --good-bg: #17301f; --bad-bg: #3a1b18; --bar: #28314d;
+      --bg: #0d1412; --surface: #141c19; --surface-2: #1a2420; --ink: #e6ece7; --muted: #8fa097; --line: #25322d;
+      --accent: #4fd1b5; --accent-ink: #06211b; --accent-soft: #163a33; --dot: #1b2722; --glow: rgba(79,209,181,.10);
+      --good: #5fd394; --good-bg: #153524; --bad: #f08a7e; --bad-bg: #3a1c18; --warn: #e5b84b; --warn-bg: #3a2f12;
+      --track: #22302b; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.25); color-scheme: dark;
     }
   }
+  :root[data-theme="dark"] {
+    --bg: #0d1412; --surface: #141c19; --surface-2: #1a2420; --ink: #e6ece7; --muted: #8fa097; --line: #25322d;
+    --accent: #4fd1b5; --accent-ink: #06211b; --accent-soft: #163a33; --dot: #1b2722; --glow: rgba(79,209,181,.10);
+    --good: #5fd394; --good-bg: #153524; --bad: #f08a7e; --bad-bg: #3a1c18; --warn: #e5b84b; --warn-bg: #3a2f12;
+    --track: #22302b; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.25); color-scheme: dark;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
-  h1 { font-size: 24px; margin: 0 0 4px; }
-  h2 { font-size: 17px; margin: 0 0 12px; }
-  p.sub { color: var(--muted); margin: 0 0 20px; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-  .tab { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 14px; border-radius: 8px; cursor: pointer; font: inherit; }
-  .tab[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
-  label { display: block; font-weight: 600; margin: 12px 0 4px; }
+  html { background: var(--bg); }
+  body {
+    margin: 0; color: var(--ink); font: 15px/1.55 var(--font-body); min-height: 100vh;
+    background:
+      radial-gradient(900px 380px at 50% -120px, var(--glow), transparent 70%),
+      radial-gradient(var(--dot) 1px, transparent 1.2px) 0 0 / 22px 22px,
+      var(--bg);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 72px; }
+
+  /* header */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-size: 19px; font-weight: 700; letter-spacing: .01em; }
+  .brand svg { width: 28px; height: 28px; color: var(--accent); }
+  .brand .tag { font: 600 11px var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); padding: 3px 8px; border-radius: 999px; }
+  .theme { display: inline-flex; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px; gap: 2px; }
+  .theme button { border: 0; background: transparent; color: var(--muted); padding: 5px 12px; border-radius: 999px; cursor: pointer; font: 600 12.5px var(--font-body); }
+  .theme button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .hero h1 { font-family: var(--font-display); font-size: clamp(28px, 5vw, 42px); line-height: 1.12; letter-spacing: -.01em; margin: 0 0 10px; font-weight: 700; }
+  .hero p { color: var(--muted); font-size: 16.5px; max-width: 680px; margin: 0 0 26px; }
+
+  /* tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+  .tab { border: 0; background: transparent; color: var(--muted); padding: 10px 16px; cursor: pointer; font: 600 14.5px var(--font-body); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* cards and form */
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 16px; box-shadow: var(--shadow); min-width: 0; }
+  h2 { font-family: var(--font-display); font-size: 20px; margin: 0 0 14px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .steps { counter-reset: step; }
+  .steps > .card > h2.step::before {
+    counter-increment: step; content: counter(step); display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none;
+    border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 13px var(--font-body);
+  }
+  label { display: block; font-weight: 600; margin: 14px 0 5px; font-size: 14px; }
   label small { font-weight: 400; color: var(--muted); }
   input, select, textarea, button { font: inherit; color: var(--ink); }
   input[type=text], input[type=password], input[type=number], select, textarea {
-    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+    width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); transition: border-color .15s, box-shadow .15s;
+  }
+  input[type=text], input[type=password] { font-family: var(--font-mono); font-size: 13.5px; }
+  input:hover, select:hover, textarea:hover { border-color: var(--muted); }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  input[type=file] { width: 100%; padding: 10px; border: 1.5px dashed var(--line); border-radius: 9px; background: var(--surface-2); color: var(--muted); cursor: pointer; }
+  input[type=file]::file-selector-button { border: 0; background: var(--accent); color: var(--accent-ink); padding: 6px 12px; border-radius: 7px; margin-right: 10px; font-weight: 600; cursor: pointer; }
   textarea { min-height: 90px; resize: vertical; }
   .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
   .row > * { flex: 1 1 140px; }
   .row .narrow { flex: 0 0 auto; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border: 0; padding: 10px 18px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border: 0; padding: 11px 22px; border-radius: 10px; cursor: pointer; font-weight: 700; font-size: 15px; transition: transform .1s, filter .15s; }
+  button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  button.primary:active:not(:disabled) { transform: translateY(1px); }
   button.primary:disabled { opacity: .5; cursor: not-allowed; }
-  button.ghost { background: transparent; border: 1px solid var(--line); padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+  button.ghost { background: transparent; border: 1px solid var(--line); padding: 8px 13px; border-radius: 9px; cursor: pointer; font-weight: 600; font-size: 14px; transition: border-color .15s, background .15s; }
+  button.ghost:hover { border-color: var(--accent); background: var(--accent-soft); }
+  button.ghost[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .note { color: var(--muted); font-size: 13px; }
-  .plan { background: var(--bar); border-radius: 8px; padding: 10px 12px; margin: 14px 0; font-size: 14px; }
-  .error { background: var(--bad-bg); color: var(--bad); border-radius: 8px; padding: 10px 12px; margin: 12px 0; }
-  .progress { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 8px 0; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .hint strong { color: var(--ink); }
+  .plan { background: var(--accent-soft); border-radius: 10px; padding: 11px 13px; margin: 16px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .error { background: var(--bad-bg); color: var(--bad); border-radius: 10px; padding: 11px 13px; margin: 12px 0; font-weight: 600; }
+  .callout { border-left: 4px solid var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 11px 14px; margin: 14px 0 4px; font-size: 14px; }
+  .progress { height: 8px; background: var(--track); border-radius: 4px; overflow: hidden; margin: 8px 0; }
   .progress > div { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  #progress { margin-top: 16px; }
+
+  /* results */
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; overflow-wrap: normal; }
+  td.num { font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 13.5px; }
+  tr:last-child td { border-bottom: 0; }
   .scroll { overflow-x: auto; }
-  .bar { position: relative; height: 22px; background: var(--bar); border-radius: 4px; min-width: 120px; }
-  .bar > span.fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 4px; opacity: .45; }
-    .bar > span.txt { position: absolute; left: 8px; top: 1px; font-weight: 700; font-size: 13px; color: var(--ink); }
-  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .rank { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--line); font: 700 12.5px var(--font-mono); }
+  .rank.first { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .mname { font-family: var(--font-mono); font-size: 13px; font-weight: 600; }
+  .mname small { display: block; color: var(--muted); font: 500 11.5px var(--font-body); }
+  .big { font-family: var(--font-display); font-size: 24px; font-weight: 700; line-height: 1; }
+  .bar { height: 8px; background: var(--track); border-radius: 4px; margin: 6px 0 4px; min-width: 120px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+  .range { font-size: 12px; color: var(--muted); }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font: 700 12px var(--font-mono); }
   .pill.good { background: var(--good-bg); color: var(--good); }
   .pill.bad { background: var(--bad-bg); color: var(--bad); }
-  .pill.muted { background: var(--line); color: var(--muted); }
+  .pill.muted { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
   .claim { max-width: 460px; }
   .plain { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
-  details { margin: 6px 0; }
-  summary { cursor: pointer; font-weight: 600; }
-  ul.tight { margin: 6px 0 0; padding-left: 20px; }
+  details.card { padding: 0; }
+  details.card > summary { padding: 16px 20px; }
+  details.card > :not(summary) { margin-left: 20px; margin-right: 20px; }
+  details.card[open] > :last-child { margin-bottom: 20px; }
+  summary { cursor: pointer; font-weight: 700; }
+  summary .mname { font-size: 14px; }
+  ul.tight { margin: 8px 0 0; padding-left: 20px; }
+  ul.tight li { margin: 3px 0; }
+  #demo-list button { display: block; width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; margin-bottom: 8px; }
   .hidden { display: none; }
-  .range { font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .callout { border-left: 4px solid var(--warn); background: var(--bar); border-radius: 6px; padding: 10px 12px; margin: 12px 0; font-size: 14px; }
-  #demo-list button { width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--ink); }
-  .card { min-width: 0; }
-  th { overflow-wrap: normal; }
-  .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
-  .hint strong { color: var(--ink); }
-  button.ghost[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  @media (max-width: 560px) { main { padding: 16px 12px 48px; } .card { padding: 14px; } .claim { min-width: 220px; } }
+  footer { margin-top: 36px; text-align: center; color: var(--muted); font-size: 12.5px; }
+  @media (max-width: 560px) {
+    main { padding: 14px 12px 48px; } .card { padding: 15px; } .claim { min-width: 220px; }
+    details.card > summary { padding: 14px 15px; } details.card > :not(summary) { margin-left: 15px; margin-right: 15px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
+<script>
+try { const t = localStorage.getItem("evalguard-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) { /* storage blocked: follow the system */ }
+</script>
 </head>
 <body>
 <main>
-  <h1>EvalGuard Verify</h1>
-  <p class="sub">Which model checks claims against a paper best, and how steady is it? The paper is its own answer key: real sentences are the true claims, and each has a false twin made by changing a number, a negation or a word.</p>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l11 4v8c0 7-4.6 12-11 14C9.6 27 5 22 5 15V7z"/><path d="M11 16.5l3.6 3.6L21.5 12"/></svg>
+      <span>EvalGuard</span><span class="tag">Verify</span>
+    </div>
+    <div class="theme" role="group" aria-label="Theme">
+      <button type="button" data-theme-choice="auto" aria-pressed="true">Auto</button>
+      <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+      <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+    </div>
+  </header>
+  <section class="hero">
+    <h1>Which model checks claims best?</h1>
+    <p>Give it a paper. The paper is its own answer key: real sentences become the true claims, and each gets a false twin with a number, a negation or a word changed. Then see which model is right most often, and which one gives the same answer every time.</p>
+  </section>
 
   <div class="tabs" role="tablist">
     <button class="tab" role="tab" id="tab-run" aria-selected="true">Run your own</button>
     <button class="tab" role="tab" id="tab-demo" aria-selected="false">See a demo</button>
   </div>
 
-  <section id="run-panel">
+  <section id="run-panel" class="steps">
     <div class="card">
-      <h2>1. The paper</h2>
+      <h2 class="step">The paper</h2>
       <label for="file">Upload a PDF, .txt or .md <small>(up to <span id="lim-mb">10</span> MB)</small></label>
       <input type="file" id="file" accept=".pdf,.txt,.md">
       <label for="paste">or paste the text</label>
@@ -95,7 +179,7 @@
     </div>
 
     <div class="card">
-      <h2>2. Models to compare</h2>
+      <h2 class="step">Models to compare</h2>
       <div id="models"></div>
       <button class="ghost" id="add-model" type="button">+ Add a model</button>
       <p class="note" id="model-limit"></p>
@@ -103,13 +187,13 @@
       <datalist id="ids-gemini"><option value="gemini-3.1-flash-lite"><option value="gemini-3.5-flash-lite"></datalist>
       <datalist id="ids-openai"></datalist>
 
-      <h2 style="margin-top:18px">API keys</h2>
+      <h2 style="margin-top:22px">API keys</h2>
       <div id="keys"></div>
       <p class="note" id="key-note"></p>
     </div>
 
     <div class="card">
-      <h2>3. Settings</h2>
+      <h2 class="step">Settings</h2>
       <div class="grid">
         <div><label for="pairs">Claim pairs <small>(true + false)</small></label><input type="number" id="pairs" value="10" min="1" max="10"></div>
         <div><label for="runs">Runs per claim <small>(measures noise)</small></label><input type="number" id="runs" value="3" min="1" max="3"></div>
@@ -137,6 +221,7 @@
     </div>
     <div id="demo-results"></div>
   </section>
+  <footer>Labels come from the paper by construction. Results rank models on one paper and one claim set, not in general.</footer>
 </main>
 
 <script>
@@ -216,8 +301,8 @@ function refresh() {
 /* ---------- results ---------- */
 function ciBar(value, ci) {
   if (value === null || value === undefined) return h("span", { class: "note" }, "n/a");
-  const bar = h("div", { class: "bar" }, h("span", { class: "fill", style: "width:" + 100 * value + "%" }), h("span", { class: "txt" }, pct(value)));
-  const wrap = h("div", {}, bar);
+  const wrap = h("div", {}, h("span", { class: "big" }, pct(value)),
+    h("div", { class: "bar" }, h("span", { style: "width:" + 100 * value + "%" })));
   if (ci) wrap.append(h("div", { class: "range" }, "95% range " + pct(ci[0]) + " to " + pct(ci[1])));
   return wrap;
 }
@@ -253,14 +338,17 @@ function renderResults(r, into, reportMd, opts) {
     : "Plain claims (copied or mechanically edited from the paper).";
   card.append(h("h2", {}, "Leaderboard"),
     h("p", { class: "note" }, r.paper.name + " | " + r.claims.length + " claims | " + r.k_runs + " runs each | seed " + r.seed + " | " + style + (r.paper.truncated ? " | paper was truncated" : "")));
-  const head = h("tr", {}, ...["Model", "Accuracy (95% range)", "Correct every run", "Flip rate", "False support", "Quote found in paper"].map((t) => h("th", {}, t)));
+  const head = h("tr", {}, ...["#", "Model", "Accuracy", "Correct every run", "Flip rate", "False support", "Quote found"].map((t, i) => h("th", { class: i > 2 ? "num" : "" }, t)));
   const body = h("tbody");
-  for (const m of sortModels(r.models)) {
+  const sorted = sortModels(r.models);
+  for (const m of sorted) {
     const x = m.metrics;
+    const rank = 1 + sorted.filter((o) => (o.metrics.majority_accuracy ?? -1) > (x.majority_accuracy ?? -1)).length;
     body.append(h("tr", {},
-      h("td", {}, m.spec, m.status !== "completed" ? h("div", { class: "note" }, m.status + (m.error ? ": " + m.error.type : "")) : null),
+      h("td", {}, h("span", { class: "rank" + (rank === 1 ? " first" : "") }, rank)),
+      h("td", {}, h("span", { class: "mname" }, m.spec), m.status !== "completed" ? h("small", { class: "note" }, m.status + (m.error ? ": " + m.error.type : "")) : null),
       h("td", { style: "min-width:170px" }, ciBar(x.majority_accuracy, x.majority_accuracy_ci95)),
-      h("td", {}, pct(x.correct_every_run)), h("td", {}, pct(x.flip_rate)), h("td", {}, pct(x.false_support_rate)), h("td", {}, pct(x.evidence_valid_rate))));
+      h("td", { class: "num" }, pct(x.correct_every_run)), h("td", { class: "num" }, pct(x.flip_rate)), h("td", { class: "num" }, pct(x.false_support_rate)), h("td", { class: "num" }, pct(x.evidence_valid_rate))));
   }
   card.append(h("div", { class: "scroll" }, h("table", {}, h("thead", {}, head), body)));
   card.append(h("ul", { class: "tight note" },
@@ -281,7 +369,7 @@ function renderResults(r, into, reportMd, opts) {
   for (const m of sortModels(r.models)) {
     const x = m.metrics;
     const kinds = Object.entries(x.contradicted_by_kind || {}).map(([k, v]) => h("li", {}, "Caught by " + k + " change: " + v.correct + " of " + v.total));
-    into.append(h("details", { class: "card" }, h("summary", {}, m.spec),
+    into.append(h("details", { class: "card" }, h("summary", {}, h("span", { class: "mname" }, m.spec)),
       h("ul", { class: "tight" },
         h("li", {}, "True claims answered correctly: " + pct(x.supported_recall)),
         h("li", {}, "False claims answered correctly: " + pct(x.contradicted_recall)),
@@ -290,7 +378,7 @@ function renderResults(r, into, reportMd, opts) {
   }
 
   const cols = sortModels(r.models);
-  const ctable = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Claim"), h("th", {}, "Truth"), ...cols.map((m) => h("th", {}, m.spec.split(":")[1] || m.spec)))));
+  const ctable = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Claim"), h("th", {}, "Truth"), ...cols.map((m) => h("th", {}, h("span", { class: "mname" }, m.spec.split(":")[1] || m.spec))))));
   const cbody = h("tbody");
   for (const c of r.claims) {
     const cell = h("td", { class: "claim" }, c.text);
@@ -386,7 +474,17 @@ async function openDemo(id) {
   try { renderResults(await api("/api/demos/" + encodeURIComponent(id)), $("demo-results"), null); }
   catch (e) { $("demo-results").replaceChildren(h("div", { class: "error" }, e.message)); }
 }
+function setTheme(choice, persist) {
+  if (choice === "light" || choice === "dark") document.documentElement.setAttribute("data-theme", choice);
+  else document.documentElement.removeAttribute("data-theme");
+  for (const b of document.querySelectorAll("[data-theme-choice]")) b.setAttribute("aria-pressed", String(b.dataset.themeChoice === (choice === "light" || choice === "dark" ? choice : "auto")));
+  if (persist) { try { choice === "auto" ? localStorage.removeItem("evalguard-theme") : localStorage.setItem("evalguard-theme", choice); } catch (e) { /* storage blocked */ } }
+}
 (async function init() {
+  let saved = "auto";
+  try { saved = localStorage.getItem("evalguard-theme") || "auto"; } catch (e) { /* storage blocked */ }
+  setTheme(saved, false);
+  for (const b of document.querySelectorAll("[data-theme-choice]")) b.onclick = () => setTheme(b.dataset.themeChoice, true);
   try { config = await api("/api/config"); } catch (e) { /* keep defaults */ }
   $("lim-mb").textContent = config.limits.paper_mb;
   $("pairs").max = config.limits.pairs; $("runs").max = config.limits.runs;
