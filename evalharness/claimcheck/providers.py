@@ -67,10 +67,10 @@ def _sdk(name: str, extra: str):
 
 
 class AnthropicProvider(_Paced):
-    def __init__(self, spec: str, model: str, min_gap: float) -> None:
+    def __init__(self, spec: str, model: str, min_gap: float, api_key: str | None = None) -> None:
         super().__init__(spec, min_gap)
         self._model = model
-        self._client = _sdk("anthropic", "anthropic").Anthropic(max_retries=0, timeout=TIMEOUT_SECONDS)
+        self._client = _sdk("anthropic", "anthropic").Anthropic(api_key=api_key, max_retries=0, timeout=TIMEOUT_SECONDS)
 
     def complete(self, system: str, user: str) -> str:
         self._pace()
@@ -86,10 +86,10 @@ class AnthropicProvider(_Paced):
 
 
 class OpenAIProvider(_Paced):
-    def __init__(self, spec: str, model: str, min_gap: float) -> None:
+    def __init__(self, spec: str, model: str, min_gap: float, api_key: str | None = None) -> None:
         super().__init__(spec, min_gap)
         self._model = model
-        self._client = _sdk("openai", "openai").OpenAI(max_retries=0, timeout=TIMEOUT_SECONDS)
+        self._client = _sdk("openai", "openai").OpenAI(api_key=api_key, max_retries=0, timeout=TIMEOUT_SECONDS)
 
     def complete(self, system: str, user: str) -> str:
         self._pace()
@@ -102,13 +102,13 @@ class OpenAIProvider(_Paced):
 
 
 class GeminiProvider(_Paced):
-    def __init__(self, spec: str, model: str, min_gap: float) -> None:
+    def __init__(self, spec: str, model: str, min_gap: float, api_key: str | None = None) -> None:
         super().__init__(spec, min_gap)
         self._model = model
         genai = _sdk("google.genai", "gemini")
         self._types = genai.types
         timeout = SLOW_MODEL_TIMEOUT_SECONDS if model.lower().startswith("gemma") else TIMEOUT_SECONDS
-        self._client = genai.Client(http_options=self._types.HttpOptions(
+        self._client = genai.Client(api_key=api_key, http_options=self._types.HttpOptions(
             timeout=int(timeout * 1000),
             retry_options=self._types.HttpRetryOptions(attempts=1),
         ))
@@ -136,7 +136,9 @@ class GeminiProvider(_Paced):
 _CLASSES = {"anthropic": AnthropicProvider, "openai": OpenAIProvider, "gemini": GeminiProvider}
 
 
-def make_provider(spec: str, min_gap: float | None = None) -> Provider:
+def make_provider(spec: str, min_gap: float | None = None, api_key: str | None = None) -> Provider:
+    """``api_key`` is for callers that hold a key in memory (the web page); ``None`` makes the SDK
+    read its own environment variable. The key is handed to the SDK and never kept here."""
     provider, model = parse_spec(spec)
     gap = DEFAULT_MIN_GAP[provider] if min_gap is None else min_gap
-    return _CLASSES[provider](spec, model, gap)
+    return _CLASSES[provider](spec, model, gap, api_key or None)

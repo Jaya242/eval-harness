@@ -61,6 +61,20 @@ Add `--estimate` first: it prints the plan (claims, calls, cost, who receives th
 
 Rewording is not deterministic, so two separate runs would test different claims. To add a model later, pass the first run's results file with `--reuse-claims`.
 
+## Web page: `evalharness serve`
+
+```bash
+evalharness serve                 # http://127.0.0.1:8765/ , this machine only
+evalharness serve --hosted --host 0.0.0.0 --port 8000   # public deployment, behind HTTPS
+```
+
+The page does what `verify` does: upload a PDF, .txt or .md (or paste text), pick up to 3 models, choose claim pairs and runs, optionally name a claim-writer model, and run. A second tab shows precomputed results, which need no key.
+
+- **Keys:** pasted per provider, sent with the one run request, held in memory until the model clients exist, then dropped. They are not written to disk, not logged (the server logs nothing) and never returned to the browser. Locally, a blank key field falls back to the provider's environment variable. With `--hosted` it never does: each visitor must bring their own key.
+- **Limits:** 10 MB paper, 3 models, 10 claim pairs, 3 runs and 150 calls per run, 2 runs at a time; results are kept in memory for an hour.
+- **Safety:** the server refuses requests whose Host header is not local (DNS rebinding) or whose Origin is another site, takes JSON only, and sends a strict Content-Security-Policy. Text from papers is shown as plain text, never as HTML.
+- **Hosting:** use HTTPS in front of it (a reverse proxy or your platform's), because keys travel in the request body. Listening beyond this machine requires `--hosted`. There is no login, and a public deployment makes every visitor's calls on their own key, not yours.
+
 ## What the report shows, per model
 
 - **Accuracy:** the share of claims where the most common verdict across the K runs matches the label, with a 95% interval. With 20 claims the interval is wide.

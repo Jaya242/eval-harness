@@ -65,6 +65,8 @@ evalharness verify --paper paper.pdf --model gemini:<model id> --n-claims 10 --k
 
 Per model it reports accuracy with a 95% interval, how often a false claim was called supported, how often the verdict flipped between runs, and how many quoted passages really appear in the paper. It shows the plan and cost and waits for approval first. **The paper text and claims are sent to the providers you choose.** Results rank models on this paper and claim set only. Full guide, options and limits: [docs/verify.md](docs/verify.md).
 
+**Prefer a page to a terminal?** `evalharness serve` opens the same comparison in your browser: upload a paper, pick models, paste an API key per provider, and watch the leaderboard fill in. A demo tab shows real precomputed results with no key. Keys pasted into the page are held in memory for that run and never saved or logged. `--hosted` is for a public deployment (every visitor must bring their own key; the server's keys are never used). See [docs/verify.md](docs/verify.md#web-page-evalharness-serve).
+
 ## Overview
 
 Teams increasingly use LLMs to score free-text answers: essays, exam responses, support replies. A judge is only useful if its scores mean something, and that is rarely checked. EvalGuard measures three failure modes:
@@ -284,7 +286,7 @@ The target recall (0.9) and ε = 3σ are fixed definitions, not options.
 
 - Custom evaluators run **in-process and unsandboxed**; you are responsible for the code you load. Importing it can run arbitrary code.
 - `evalharness run` and `calibrate` make **no network calls themselves** (no HTTP dependency); network access happens only inside the evaluator you supply. `evalharness verify` is different: it calls the provider you name (Anthropic, OpenAI or Gemini) through that provider's own SDK, and **sends the paper text and claims to it**. The SDKs are optional extras and are imported only when used.
-- Credentials are never read, printed, logged, saved or put in reports by EvalGuard; error output withholds exception text for evaluator and import failures. `results.json` stores no answer text and no paths. (`verify_results.json` stores the claim sentences, which are quotes from your paper, and the paper's file name; it stores no key.) Do not put secrets in `name`, `identity` or `basis` (they are validated, but heuristically).
+- Credentials are never printed, logged, saved or put in reports by EvalGuard. The CLI never reads a key itself (the provider SDK reads its own environment variable); the optional web page (`evalharness serve`) accepts a key in the request, passes it straight to the SDK, and drops it when the run ends; error output withholds exception text for evaluator and import failures. `results.json` stores no answer text and no paths. (`verify_results.json` stores the claim sentences, which are quotes from your paper, and the paper's file name; it stores no key.) Do not put secrets in `name`, `identity` or `basis` (they are validated, but heuristically).
 - A calibration file and `results.json` are plain files you can inspect. The checksum guards against accidents, not tampering.
 
 ## Understanding the metrics
