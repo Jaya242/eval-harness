@@ -108,10 +108,13 @@ class GeminiProvider(_Paced):
 
     def complete(self, system: str, user: str) -> str:
         self._pace()
-        r = self._client.models.generate_content(
-            model=self._model, contents=user,
-            config=self._types.GenerateContentConfig(system_instruction=system, max_output_tokens=MAX_TOKENS),
-        )
+        if self._model.lower().startswith("gemma"):
+            # Gemma models do not take a separate system instruction: put it in the message.
+            contents, config = f"{system}\n\n{user}", self._types.GenerateContentConfig(max_output_tokens=MAX_TOKENS)
+        else:
+            contents = user
+            config = self._types.GenerateContentConfig(system_instruction=system, max_output_tokens=MAX_TOKENS)
+        r = self._client.models.generate_content(model=self._model, contents=contents, config=config)
         candidates = r.candidates or []
         if not candidates:
             raise RuntimeError("The model returned no candidate (the prompt may have been blocked).")

@@ -550,3 +550,21 @@ def test_error_label_shows_the_status_but_never_the_message():
         code = "boom"
 
     assert error_label(Odd()) == "Odd"
+
+
+@pytest.mark.parametrize("model, in_message", [("gemma-4-31b-it", True), ("gemini-3.5-flash-lite", False)])
+def test_gemma_gets_the_instruction_in_the_message_not_as_a_system_instruction(monkeypatch, model, in_message):
+    pytest.importorskip("google.genai")
+    from types import SimpleNamespace as S
+    monkeypatch.setenv("GEMINI_API_KEY", "not-a-real-key")
+    provider = providers.make_provider(f"gemini:{model}", min_gap=0)
+    seen = {}
+
+    def fake(**kwargs):
+        seen.update(kwargs)
+        return S(candidates=[S(finish_reason=S(name="STOP"))], text="ok")
+
+    provider._client = S(models=S(generate_content=fake))
+    assert provider.complete("SYSTEM TEXT", "USER TEXT") == "ok"
+    assert ("SYSTEM TEXT" in seen["contents"]) is in_message
+    assert (seen["config"].system_instruction is None) is in_message
