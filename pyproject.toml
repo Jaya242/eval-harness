@@ -38,6 +38,7 @@ claims = ["pypdf>=4.0.0"]
 anthropic = ["anthropic"]
 openai = ["openai>=1.50.0"]
 gemini = ["google-genai>=1.0.0"]
+web = ["pypdf>=4.0.0", "anthropic", "openai>=1.50.0", "google-genai>=1.0.0"]
 
 [project.scripts]
 evalharness = "evalharness.cli:app"
