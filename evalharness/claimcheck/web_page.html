@@ -253,9 +253,6 @@ try { const t = new URLSearchParams(location.search).get("theme") ? null : local
       <div id="models"></div>
       <button class="ghost" id="add-model" type="button">+ Add a model</button>
       <p class="note" id="model-limit"></p>
-      <datalist id="ids-anthropic"><option value="claude-haiku-5-5"><option value="claude-sonnet-5-5"><option value="claude-opus-5-5"></datalist>
-      <datalist id="ids-gemini"><option value="gemini-3.1-flash-lite"><option value="gemini-3.5-flash-lite"></datalist>
-      <datalist id="ids-openai"></datalist>
 
       <h2 style="margin-top:22px">API keys</h2>
       <div id="keys"></div>
@@ -318,22 +315,40 @@ async function api(path, opts) {
 
 /* ---------- models and keys ---------- */
 const DEFAULTS = [["gemini", "gemini-3.1-flash-lite"], ["gemini", "gemini-3.5-flash-lite"]];
+const SUGGESTED = {
+  anthropic: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1"],
+  openai: ["gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o"],
+  gemini: ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemma-4-31b-it"],
+};
+const OTHER = "__other";
 function addModel(provider, model) {
   if ($("models").children.length >= config.limits.models) return;
-  const sel = h("select", { "aria-label": "Provider" }, ...config.providers.map((p) => h("option", { value: p }, p)));
-  sel.value = provider || config.providers[0];
-  const id = h("input", { type: "text", placeholder: "model id", "aria-label": "Model id", autocomplete: "off" });
-  id.value = model || "";
-  const sync = () => { id.setAttribute("list", "ids-" + sel.value); refresh(); };
+  const prov = h("select", { "aria-label": "Provider" }, ...config.providers.map((p) => h("option", { value: p }, p)));
+  prov.value = provider || config.providers[0];
+  const pick = h("select", { "aria-label": "Model" });
+  const custom = h("input", { type: "text", placeholder: "type the exact model id", "aria-label": "Custom model id", autocomplete: "off", class: "hidden" });
+  const fill = (wanted) => {
+    const list = SUGGESTED[prov.value] || [];
+    pick.replaceChildren(...list.map((m) => h("option", { value: m }, m)), h("option", { value: OTHER }, "Other (type a model id)..."));
+    if (wanted && list.includes(wanted)) pick.value = wanted;
+    else if (wanted) { pick.value = OTHER; custom.value = wanted; }
+    custom.classList.toggle("hidden", pick.value !== OTHER);
+    refresh();
+  };
   const rm = h("button", { class: "ghost narrow", type: "button", "aria-label": "Remove model" }, "Remove");
-  const row = h("div", { class: "row" }, sel, id, rm);
+  const row = h("div", { class: "row" }, prov, pick, custom, rm);
   rm.onclick = () => { row.remove(); refresh(); };
-  sel.onchange = sync; id.oninput = refresh;
+  prov.onchange = () => { custom.value = ""; fill(null); };
+  pick.onchange = () => { custom.classList.toggle("hidden", pick.value !== OTHER); if (pick.value === OTHER) custom.focus(); refresh(); };
+  custom.oninput = refresh;
   $("models").append(row);
-  sync();
+  fill(model);
 }
 function modelRows() {
-  return [...$("models").children].map((r) => ({ provider: r.querySelector("select").value, model: r.querySelector("input").value.trim() }));
+  return [...$("models").children].map((r) => {
+    const [prov, pick] = r.querySelectorAll("select"), custom = r.querySelector("input");
+    return { provider: prov.value, model: pick.value === OTHER ? custom.value.trim() : pick.value };
+  });
 }
 function usedProviders() {
   const set = new Set(modelRows().map((m) => m.provider));
