@@ -8,7 +8,7 @@ about any real LLM grader.
 python3 -m venv .venv && source .venv/bin/activate
 pip install .                      # from a clone of this repository
 # or, without cloning (needs git):
-# pip install "git+https://github.com/Jaya242/eval-harness@v0.1.1"
+# pip install "git+https://github.com/Jaya242/eval-harness@v0.2.0"
 cd examples/byo_evaluator          # Python must be able to find local_demo_evaluator.py
 
 evalharness run \

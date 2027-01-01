@@ -1,7 +1,7 @@
 ---
 name: llm-evaluator-reliability-engineer
 description: Measures how reliable an LLM judge or answer evaluator is, using the EvalGuard CLI (the evalharness package). Inspects a project's evaluator, rubric and dataset, connects the user's own evaluator as a module:Class, shows the exact call count and cost estimate for approval, runs a seeded noise-floor calibration plus meaning-preserving and meaning-changing perturbation experiments, and explains the invariance rate, regression precision at 0.90 recall, per-criterion drift and failure modes from results.json, reliability_report.md and reliability_report.html. Use when asked to audit, test, stress-test or benchmark an LLM-as-judge or grader for consistency, noise, rubric stability or missed regressions. Does not grade answers and cannot show that an evaluator is correct.
-compatibility: Requires the evalharness Python package (declared Python >=3.10; tested on 3.11, 3.12 and 3.14) installed from the public GitHub repository (pip install "git+https://github.com/Jaya242/eval-harness@v0.1.1", which needs git), and a shell. The bundled fixture evaluator needs no network access or credentials; a custom evaluator you connect may.
+compatibility: Requires the evalharness Python package (declared Python >=3.10; tested on 3.11, 3.12 and 3.14) installed from the public GitHub repository (pip install "git+https://github.com/Jaya242/eval-harness@v0.2.0", which needs git), and a shell. The bundled fixture evaluator needs no network access or credentials; a custom evaluator you connect may.
 ---
 
 # LLM Evaluator Reliability Engineer
@@ -79,7 +79,7 @@ Run `<python> <skill-dir>/scripts/preflight.py --help`, then the preflight with 
 
 This first preflight is a readiness check: the output paths are not final yet, so a FAIL about them is expected; you re-run it with the final paths in step D, and it must then show zero FAIL lines. If you do not know which interpreter has `evalharness`, look for the project's own environment or ask; preflight prints the interpreter it ran under and whether the package imports there.
 
-If a critical input is missing, stop and ask. If the package is not installed, propose installing it into a named virtual environment and wait for approval. The package is not on PyPI; the install command is `pip install "git+https://github.com/Jaya242/eval-harness@v0.1.1"` (needs git and network access; if the user has a local checkout or wheel, use that path instead). The declared minimum is Python 3.10 (`requires-python`); the project's tests have been run on Python 3.11, 3.12 and 3.14. Do not claim other Python versions were tested.
+If a critical input is missing, stop and ask. If the package is not installed, propose installing it into a named virtual environment and wait for approval. The package is not on PyPI; the install command is `pip install "git+https://github.com/Jaya242/eval-harness@v0.2.0"` (needs git and network access; if the user has a local checkout or wheel, use that path instead). The declared minimum is Python 3.10 (`requires-python`); the project's tests have been run on Python 3.11, 3.12 and 3.14. Do not claim other Python versions were tested.
 
 ### C. Configure
 

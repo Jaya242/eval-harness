@@ -209,7 +209,7 @@ Python 3.10 or newer is declared (`requires-python`). Tested: Python 3.11, 3.12 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install "git+https://github.com/Jaya242/eval-harness@v0.1.1"
+pip install "git+https://github.com/Jaya242/eval-harness@v0.2.0"
 # or, from a clone of this repository:
 pip install .            # users: runtime dependencies pydantic, rich, typer
 pip install -e ".[dev]"  # contributors: adds pytest
