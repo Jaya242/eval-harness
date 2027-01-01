@@ -11,36 +11,36 @@
     --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
     --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
     --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-    --bg: #f3efe6; --surface: #fbf9f3; --surface-2: #f1ede1; --ink: #1d2620; --muted: #64705f; --line: #ddd7c8;
-    --accent: #0d6b5f; --accent-ink: #ffffff; --accent-soft: #d9ebe5; --dot: #d6cfbd; --glow: rgba(13,107,95,.10);
+    --bg: #f5f2fc; --surface: #fdfcff; --surface-2: #efeafa; --ink: #1a1530; --muted: #6a6488; --line: #ddd5f0;
+    --accent: #6d28d9; --accent-ink: #ffffff; --accent-soft: #e8defa; --dot: #d9d0ee; --glow: rgba(109,40,217,.12);
     --good: #1d7a48; --good-bg: #dcefe3; --bad: #b3362b; --bad-bg: #f7e0dc; --warn: #a36a00; --warn-bg: #f6ebcf;
-    --track: #e4dfd0; --shadow: 0 1px 2px rgba(29,38,32,.06), 0 6px 20px rgba(29,38,32,.05);
-    --s1: #0d6b5f; --s2: #c98512; --s3: #6a5bd6;
-    --p-anthropic: #c2572f; --p-openai: #0e8a6c; --p-gemini: #3b6fe0; --p-other: #66705f;
+    --track: #e6dff5; --shadow: 0 1px 2px rgba(26,21,48,.06), 0 6px 20px rgba(26,21,48,.06);
+    --s1: #6d28d9; --s2: #c026d3; --s3: #0e7490;
+    --p-anthropic: #c2572f; --p-openai: #0e8a6c; --p-gemini: #3b6fe0; --p-other: #6a6488;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #0d1412; --surface: #141c19; --surface-2: #1a2420; --ink: #e6ece7; --muted: #8fa097; --line: #25322d;
-      --accent: #4fd1b5; --accent-ink: #06211b; --accent-soft: #163a33; --dot: #1b2722; --glow: rgba(79,209,181,.10);
-      --good: #5fd394; --good-bg: #153524; --bad: #f08a7e; --bad-bg: #3a1c18; --warn: #e5b84b; --warn-bg: #3a2f12;
-      --track: #22302b; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.25); color-scheme: dark;
-      --s1: #4fd1b5; --s2: #e5b84b; --s3: #a79bff;
-      --p-anthropic: #e0784f; --p-openai: #2fbf9a; --p-gemini: #6d97f5; --p-other: #8fa097;
+      --bg: #09080f; --surface: #120f1e; --surface-2: #1a1530; --ink: #ece9f7; --muted: #9a94b8; --line: #2a2442;
+      --accent: #a78bfa; --accent-ink: #140b2e; --accent-soft: #261a4a; --dot: #1c1730; --glow: rgba(139,92,246,.20);
+      --good: #5fd394; --good-bg: #133322; --bad: #f08a7e; --bad-bg: #3a1c18; --warn: #e5b84b; --warn-bg: #3a2f12;
+      --track: #241d3d; --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+      --s1: #a78bfa; --s2: #f0abfc; --s3: #67e8f9;
+      --p-anthropic: #e0784f; --p-openai: #2fbf9a; --p-gemini: #6d97f5; --p-other: #9a94b8; color-scheme: dark;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #0d1412; --surface: #141c19; --surface-2: #1a2420; --ink: #e6ece7; --muted: #8fa097; --line: #25322d;
-    --accent: #4fd1b5; --accent-ink: #06211b; --accent-soft: #163a33; --dot: #1b2722; --glow: rgba(79,209,181,.10);
-    --good: #5fd394; --good-bg: #153524; --bad: #f08a7e; --bad-bg: #3a1c18; --warn: #e5b84b; --warn-bg: #3a2f12;
-    --track: #22302b; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.25); color-scheme: dark;
-    --s1: #4fd1b5; --s2: #e5b84b; --s3: #a79bff;
-    --p-anthropic: #e0784f; --p-openai: #2fbf9a; --p-gemini: #6d97f5; --p-other: #8fa097;
+    --bg: #09080f; --surface: #120f1e; --surface-2: #1a1530; --ink: #ece9f7; --muted: #9a94b8; --line: #2a2442;
+    --accent: #a78bfa; --accent-ink: #140b2e; --accent-soft: #261a4a; --dot: #1c1730; --glow: rgba(139,92,246,.20);
+    --good: #5fd394; --good-bg: #133322; --bad: #f08a7e; --bad-bg: #3a1c18; --warn: #e5b84b; --warn-bg: #3a2f12;
+    --track: #241d3d; --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px rgba(0,0,0,.35);
+    --s1: #a78bfa; --s2: #f0abfc; --s3: #67e8f9;
+    --p-anthropic: #e0784f; --p-openai: #2fbf9a; --p-gemini: #6d97f5; --p-other: #9a94b8;
   }
   * { box-sizing: border-box; }
   html { background: var(--bg); }
   body {
-    margin: 0; color: var(--ink); font: 15px/1.55 var(--font-body); min-height: 100vh;
+    margin: 0; color: var(--ink); font: 15px/1.55 var(--font-body); min-height: 100vh; display: flex; flex-direction: column;
     background:
       radial-gradient(900px 380px at 50% -120px, var(--glow), transparent 70%),
       radial-gradient(var(--dot) 1px, transparent 1.2px) 0 0 / 22px 22px,
@@ -48,7 +48,7 @@
     background-attachment: fixed;
     -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 72px; }
+  main { width: 100%; flex: 1; padding: 20px clamp(16px, 3vw, 48px) 40px; }
 
   /* header */
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; flex-wrap: wrap; }
@@ -70,7 +70,29 @@
   /* cards and form */
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 16px; box-shadow: var(--shadow); min-width: 0; }
   h2 { font-family: var(--font-display); font-size: 20px; margin: 0 0 14px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
-  .steps { counter-reset: step; }
+  .steps { counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }
+  .steps > .card { margin-bottom: 0; }
+  .steps > .card.wide, .steps > #run-results { grid-column: 1 / -1; }
+  .dash { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+  .dash > * { grid-column: span 12; margin: 0; min-width: 0; }
+  .dash > .card, .dash > details.card { margin-bottom: 0; }
+  @media (min-width: 1000px) { .dash > .r2 { grid-row: span 2; } .dash > .s6 { grid-column: span 6; } .dash > .s7 { grid-column: span 7; } .dash > .s5 { grid-column: span 5; } .dash > .s4 { grid-column: span 4; } }
+  svg.chart { width: 100%; height: auto; display: block; }
+  .chart text { font-family: var(--font-body); font-size: 11px; fill: var(--muted); }
+  .chart .lbl { fill: var(--ink); font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; }
+  .chart .val { fill: var(--ink); font-family: var(--font-mono); font-size: 11px; font-weight: 700; }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .chart .axis { stroke: var(--muted); stroke-width: 1; opacity: .5; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 10px; font: 600 12px var(--font-mono); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .chart-sub { margin: -8px 0 10px; font-size: 12.5px; color: var(--muted); }
+  .seg { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 14px; }
+  .rec { font-family: var(--font-display); font-size: 22px; font-weight: 700; line-height: 1.25; margin: 4px 0 6px; }
+  .rec-sub { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+  .heat { display: block; text-align: center; border-radius: 6px; padding: 5px 0; font: 700 12px var(--font-mono); min-width: 54px; }
+  .heat.good { background: var(--good-bg); color: var(--good); }
+  .heat.mixed { background: var(--warn-bg); color: var(--warn); }
+  .heat.bad { background: var(--bad-bg); color: var(--bad); }
   .steps > .card > h2.step::before {
     counter-increment: step; content: counter(step); display: inline-grid; place-items: center; width: 26px; height: 26px; flex: none;
     border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 13px var(--font-body);
@@ -156,7 +178,7 @@
   .line .track > span { display: block; height: 100%; border-radius: 5px; }
   .line .v { font: 600 12.5px var(--font-mono); text-align: right; }
   .hidden { display: none; }
-  footer { margin-top: 36px; text-align: center; color: var(--muted); font-size: 12.5px; }
+  footer { margin-top: 36px; padding: 0 16px 24px; text-align: center; color: var(--muted); font-size: 12.5px; }
   @media (max-width: 560px) {
     main { padding: 14px 12px 48px; } .card { padding: 15px; } .claim { min-width: 220px; }
     details.card > summary { padding: 14px 15px; } details.card > :not(summary) { margin-left: 15px; margin-right: 15px; }
@@ -214,7 +236,7 @@ try { const t = localStorage.getItem("evalguard-theme"); if (t === "light" || t 
       <p class="note" id="key-note"></p>
     </div>
 
-    <div class="card">
+    <div class="card wide">
       <h2 class="step">Settings</h2>
       <div class="grid">
         <div><label for="pairs">Claim pairs <small>(true + false)</small></label><input type="number" id="pairs" value="10" min="1" max="10"></div>
@@ -365,27 +387,123 @@ function kpiCards(r) {
   cards.push(kpi("Claims tested", String(r.claims.length), Math.floor(r.claims.length / 2) + " true/false pairs x " + r.k_runs + " runs"));
   return h("div", { class: "kpis" }, ...cards);
 }
-const SERIES = ["--s1", "--s2", "--s3"];
-function profileCard(r) {
-  const models = sortModels(r.models).filter((m) => m.metrics.majority_accuracy !== null);
-  if (!models.length) return null;
-  const dims = [
-    ["Accuracy", "Most common answer matches the label", (x) => x.majority_accuracy],
-    ["Consistency", "100% minus the flip rate: same answer every run", (x) => (x.flip_rate === null ? null : 1 - x.flip_rate)],
-    ["Not fooled", "100% minus false support: false claims rejected", (x) => (x.false_support_rate === null ? null : 1 - x.false_support_rate)],
-    ["Evidence quality", "Quoted passages that really appear in the paper", (x) => x.evidence_valid_rate],
-  ];
-  const card = h("div", { class: "card" }, h("h2", {}, "Profile by dimension"));
-  for (const [name, desc, f] of dims) {
-    const block = h("div", { class: "dim" }, h("h3", {}, name), h("p", {}, desc));
-    models.forEach((m, i) => {
-      const v = f(m.metrics);
-      block.append(h("div", { class: "line" }, h("span", { class: "lname", title: m.spec }, modelOf(m.spec)),
-        h("div", { class: "track" }, h("span", { style: "width:" + (v === null ? 0 : 100 * v) + "%;background:var(" + SERIES[i % 3] + ")" })),
-        h("span", { class: "v" }, pct(v))));
-    });
-    card.append(block);
+const SVGNS = "http://www.w3.org/2000/svg";
+function sv(tag, attrs, ...kids) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+  for (const kid of kids) if (kid !== null && kid !== undefined) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const colorOf = (i) => "var(--s" + ((i % 3) + 1) + ")";
+const shortName = (spec, n) => { const m = modelOf(spec); return m.length > n ? m.slice(0, n - 1) + "…" : m; };
+function legend(r) {
+  return h("div", { class: "legend" }, ...r.models.map((m, i) => h("span", {}, h("i", { style: "background:" + colorOf(i) }), modelOf(m.spec))));
+}
+function chartCard(title, sub, r, svg, cls) {
+  return h("div", { class: "card " + cls }, h("h2", {}, title), sub ? h("p", { class: "chart-sub" }, sub) : null, legend(r), svg);
+}
+function forestChart(r) {
+  const rows = r.models.map((m, i) => ({ m, i })).filter((o) => o.m.metrics.majority_accuracy !== null && o.m.metrics.majority_accuracy_ci95);
+  const W = 640, left = 168, right = 34, top = 16, rowH = 76, H = top + rows.length * rowH + 34;
+  const x = (v) => left + v * (W - left - right);
+  const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, class: "chart", role: "img", "aria-label": "Accuracy with 95% range for each model" });
+  for (const t of [0, .25, .5, .75, 1]) {
+    svg.append(sv("line", { class: "grid", x1: x(t), x2: x(t), y1: top - 4, y2: H - 26 }), sv("text", { x: x(t), y: H - 10, "text-anchor": "middle" }, Math.round(100 * t) + "%"));
   }
+  rows.forEach(({ m, i }, k) => {
+    const y = top + k * rowH + rowH / 2, v = m.metrics.majority_accuracy, [lo, hi] = m.metrics.majority_accuracy_ci95, c = colorOf(i);
+    svg.append(sv("text", { class: "lbl", x: 0, y: y + 4 }, shortName(m.spec, 24), sv("title", {}, m.spec)),
+      sv("line", { x1: x(lo), x2: x(hi), y1: y, y2: y, stroke: c, "stroke-width": 5, "stroke-linecap": "round", opacity: .45 }),
+      sv("line", { x1: x(lo), x2: x(lo), y1: y - 8, y2: y + 8, stroke: c, "stroke-width": 2 }),
+      sv("line", { x1: x(hi), x2: x(hi), y1: y - 8, y2: y + 8, stroke: c, "stroke-width": 2 }),
+      sv("circle", { cx: x(v), cy: y, r: 8, fill: c, stroke: "var(--surface)", "stroke-width": 2 }),
+      sv("text", { class: "val", x: x(v), y: y - 14, "text-anchor": "middle" }, pct(v)));
+  });
+  return svg;
+}
+function radarChart(r) {
+  const dims = [["Accuracy", (x) => x.majority_accuracy], ["Consistency", (x) => (x.flip_rate === null ? null : 1 - x.flip_rate)],
+    ["Not fooled", (x) => (x.false_support_rate === null ? null : 1 - x.false_support_rate)], ["Evidence", (x) => x.evidence_valid_rate]];
+  const W = 420, H = 360, cx = W / 2, cy = 178, R = 116;
+  const pt = (i, f) => { const a = (-90 + i * 360 / dims.length) * Math.PI / 180; return [cx + R * f * Math.cos(a), cy + R * f * Math.sin(a)]; };
+  const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, class: "chart", role: "img", "aria-label": "Radar of four dimensions for each model" });
+  for (const f of [.25, .5, .75, 1]) svg.append(sv("polygon", { class: "grid", fill: "none", points: dims.map((_, i) => pt(i, f).join(",")).join(" ") }));
+  dims.forEach(([name], i) => {
+    const [ex, ey] = pt(i, 1), [lx, ly] = pt(i, 1.2);
+    svg.append(sv("line", { class: "grid", x1: cx, y1: cy, x2: ex, y2: ey }),
+      sv("text", { x: lx, y: ly + 4, "text-anchor": Math.abs(lx - cx) < 4 ? "middle" : lx > cx ? "start" : "end" }, name));
+  });
+  r.models.forEach((m, i) => {
+    if (m.metrics.majority_accuracy === null) return;
+    const pts = dims.map(([, f], k) => pt(k, f(m.metrics) ?? 0));
+    svg.append(sv("polygon", { points: pts.map((q) => q.join(",")).join(" "), fill: colorOf(i), "fill-opacity": .16, stroke: colorOf(i), "stroke-width": 2.5, "stroke-linejoin": "round" }),
+      ...pts.map(([px, py]) => sv("circle", { cx: px, cy: py, r: 3.5, fill: colorOf(i) })));
+  });
+  for (const f of [.5, 1]) svg.append(sv("text", { x: cx + 4, y: cy - R * f - 3 }, Math.round(100 * f) + "%"));
+  return svg;
+}
+function groupedChart(r, dims, label) {
+  const ms = r.models.map((m, i) => ({ m, i })).filter((o) => o.m.metrics.majority_accuracy !== null);
+  const W = 640, H = 310, left = 40, right = 10, top = 22, bottom = 40, ph = H - top - bottom;
+  const gw = (W - left - right) / dims.length, bw = Math.min(46, (gw * .72) / Math.max(1, ms.length));
+  const y = (v) => top + ph * (1 - v);
+  const svg = sv("svg", { viewBox: "0 0 " + W + " " + H, class: "chart", role: "img", "aria-label": label });
+  for (const t of [0, .25, .5, .75, 1]) svg.append(sv("line", { class: "grid", x1: left, x2: W - right, y1: y(t), y2: y(t) }), sv("text", { x: left - 6, y: y(t) + 4, "text-anchor": "end" }, Math.round(100 * t) + "%"));
+  dims.forEach(([name, f], d) => {
+    const gx = left + d * gw + gw / 2 - (ms.length * bw + (ms.length - 1) * 5) / 2;
+    ms.forEach(({ m, i }, k) => {
+      const v = f(m.metrics), bx = gx + k * (bw + 5);
+      if (v === null || v === undefined) { svg.append(sv("text", { x: bx + bw / 2, y: y(0) - 6, "text-anchor": "middle" }, "n/a")); return; }
+      svg.append(sv("rect", { x: bx, y: y(v), width: bw, height: Math.max(1, ph * v), rx: 5, fill: colorOf(i) }, sv("title", {}, modelOf(m.spec) + ": " + pct(v))),
+        sv("text", { class: "val", x: bx + bw / 2, y: y(v) - 5, "text-anchor": "middle" }, pct(v)));
+    });
+    svg.append(sv("text", { x: left + d * gw + gw / 2, y: H - 14, "text-anchor": "middle" }, name));
+  });
+  return svg;
+}
+function kindChart(r) {
+  const kinds = [...new Set(r.models.flatMap((m) => Object.keys(m.metrics.contradicted_by_kind || {})))].sort();
+  if (!kinds.length) return null;
+  return groupedChart(r, kinds.map((k) => [k + " change", (x) => { const v = (x.contradicted_by_kind || {})[k]; return v && v.total ? v.correct / v.total : null; }]),
+    "Grouped columns: share of false claims caught, by type of edit, per model");
+}
+const PRIORITIES = [
+  { id: "acc", label: "Most accurate overall", cmp: (a, b) => (b.majority_accuracy - a.majority_accuracy) || ((a.false_support_rate ?? 1) - (b.false_support_rate ?? 1)) || ((a.flip_rate ?? 1) - (b.flip_rate ?? 1)), metric: "accuracy" },
+  { id: "safe", label: "Never accept a false claim", cmp: (a, b) => ((a.false_support_rate ?? 1) - (b.false_support_rate ?? 1)) || (b.majority_accuracy - a.majority_accuracy) || ((a.flip_rate ?? 1) - (b.flip_rate ?? 1)), metric: "false-support rate" },
+  { id: "steady", label: "Same answer every time", cmp: (a, b) => ((a.flip_rate ?? 1) - (b.flip_rate ?? 1)) || (b.majority_accuracy - a.majority_accuracy) || ((a.false_support_rate ?? 1) - (b.false_support_rate ?? 1)), metric: "flip rate" },
+];
+function decisionText(r, pr) {
+  const ok = r.models.filter((m) => m.metrics.majority_accuracy !== null);
+  if (ok.length < 2) return { head: "Only one model finished", sub: "There is nothing to compare yet.", tone: "muted" };
+  const ranked = [...ok].sort((a, b) => pr.cmp(a.metrics, b.metrics));
+  const [first, second] = ranked;
+  const same = pr.cmp(first.metrics, second.metrics) === 0;
+  const few = r.claims.length < 20;
+  const ci1 = first.metrics.majority_accuracy_ci95, ci2 = second.metrics.majority_accuracy_ci95;
+  const accSeparated = ci1 && ci2 && ci1[0] > ci2[1];
+  const separated = pr.id === "acc" ? accSeparated : (!few && pr.cmp(first.metrics, second.metrics) !== 0);
+  const low = few ? " Only " + r.claims.length + " claims were tested, so even a perfect score says little. Run a longer paper before deciding." : "";
+  if (same) return { head: "No difference on this test", sub: "All of these models did equally well on " + pr.metric + "." + low + " Choose on price, speed and rate limits (checklist below).", tone: "warn" };
+  if (!separated) return { head: modelOf(first.spec) + " leads, but it is within noise", sub: "It ranks first for \"" + pr.label.toLowerCase() + "\", but the gap is too small to trust on this much data." + low + " Treat it as a lean, not a result.", tone: "warn" };
+  return { head: "Pick " + modelOf(first.spec), sub: "It is clearly ahead on \"" + pr.label.toLowerCase() + "\" for this paper." + low + " Confirm on documents like yours before relying on it.", tone: "good" };
+}
+function decisionCard(r) {
+  const card = h("div", { class: "card s12" }, h("h2", {}, "Which model should I pick?"), h("p", { class: "chart-sub" }, "Choose what matters most for your use. The recommendation follows the data and says so when the data cannot decide."));
+  const seg = h("div", { class: "seg" }), out = h("div", {});
+  const render = (id) => {
+    const pr = PRIORITIES.find((p) => p.id === id), d = decisionText(r, pr);
+    for (const b of seg.children) b.setAttribute("aria-pressed", String(b.dataset.id === id));
+    out.replaceChildren(h("div", { class: "rec" }, d.head), h("p", { class: "rec-sub" }, d.sub));
+  };
+  for (const pr of PRIORITIES) { const b = h("button", { class: "ghost", type: "button", "data-id": pr.id, "aria-pressed": "false" }, pr.label); b.onclick = () => render(pr.id); seg.append(b); }
+  card.append(seg, out, h("h3", { style: "margin:14px 0 4px;font-size:14px" }, "If the models tie or the data is thin"),
+    h("ul", { class: "tight" },
+      h("li", {}, "Pick the cheaper and faster one (price per million tokens, response time)."),
+      h("li", {}, "Check rate limits and free-tier quotas against your real volume."),
+      h("li", {}, "Rerun with 20+ claims (a longer paper) and the claim rewriter. A perfect score on a handful of claims proves little."),
+      h("li", {}, "Weigh \"never accept a false claim\" most when a wrong \"supported\" is costly (legal, medical, finance)."),
+      h("li", {}, "This ranks models on this paper only. Test on documents like yours.")));
+  render("acc");
   return card;
 }
 function verdictNotes(r, opts) {
@@ -410,7 +528,8 @@ function verdictNotes(r, opts) {
 }
 function renderResults(r, into, reportMd, opts) {
   into.replaceChildren();
-  const card = h("div", { class: "card" });
+  into.className = "dash";
+  const card = h("div", { class: "card s12" });
   const style = r.claim_style && r.claim_style.writer
     ? "Claims reworded by " + r.claim_style.writer + " (" + r.claim_style.reworded + " reworded, " + r.claim_style.kept_plain + " kept plain wording)."
     : "Plain claims (copied or mechanically edited from the paper).";
@@ -440,25 +559,25 @@ function renderResults(r, into, reportMd, opts) {
     dj.onclick = () => save("verify_results.json", JSON.stringify(r, null, 2), "application/json");
     card.append(h("div", { style: "margin-top:10px" }, dl, dj));
   }
-  const notes = verdictNotes(r, opts || {});
-  for (const n of notes) card.append(h("div", { class: "callout" }, n));
-  into.append(kpiCards(r), card);
-  const profile = profileCard(r);
-  if (profile) into.append(profile);
+  for (const n of verdictNotes(r, opts || {})) card.append(h("div", { class: "callout" }, n));
 
-  for (const m of sortModels(r.models)) {
-    const x = m.metrics;
-    const kinds = Object.entries(x.contradicted_by_kind || {}).map(([k, v]) => h("li", {}, "Caught by " + k + " change: " + v.correct + " of " + v.total));
-    into.append(h("details", { class: "card" }, h("summary", {}, h("span", { class: "mname" }, m.spec)),
-      h("ul", { class: "tight" },
-        h("li", {}, "True claims answered correctly: " + pct(x.supported_recall)),
-        h("li", {}, "False claims answered correctly: " + pct(x.contradicted_recall)),
-        h("li", {}, "Said \"not stated\": " + pct(x.not_stated_rate) + " | unparseable: " + pct(x.unparseable_rate)),
-        ...kinds)));
-  }
+  const kp = kpiCards(r); kp.classList.add("s12");
+  into.append(kp, decisionCard(r), card);
+  into.append(
+    chartCard("Accuracy with its 95% range", "Dots are accuracy; the bar is the range the true value likely sits in. Overlapping bars mean the models cannot be told apart.", r, forestChart(r), "s6"),
+    chartCard("Overall profile", "Further from the centre is better on every axis.", r, radarChart(r), "s6 r2"),
+    chartCard("Score by dimension", "Consistency is 100% minus the flip rate. Not fooled is 100% minus false support.", r, groupedChart(r, [
+      ["Accuracy", (x) => x.majority_accuracy], ["Consistency", (x) => (x.flip_rate === null ? null : 1 - x.flip_rate)],
+      ["Not fooled", (x) => (x.false_support_rate === null ? null : 1 - x.false_support_rate)], ["Evidence", (x) => x.evidence_valid_rate]],
+      "Grouped columns: accuracy, consistency, not fooled and evidence quality per model"), "s6"),
+    chartCard("True versus false claims", "How often each kind of claim was answered correctly.", r, groupedChart(r, [
+      ["True claims accepted", (x) => x.supported_recall], ["False claims rejected", (x) => x.contradicted_recall]],
+      "Grouped columns: true claims accepted and false claims rejected per model"), "s6"));
+  const kc = kindChart(r);
+  if (kc) into.append(chartCard("False claims caught, by type of edit", "Each false claim is a real sentence with one number, negation or word changed. Counts per type are small, so read with care.", r, kc, "s6"));
 
   const cols = sortModels(r.models);
-  const ctable = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Claim"), h("th", {}, "Truth"), ...cols.map((m) => h("th", {}, h("span", { class: "mname" }, m.spec.split(":")[1] || m.spec))))));
+  const ctable = h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Claim"), h("th", {}, "Truth"), ...cols.map((m) => h("th", {}, h("span", { class: "mname" }, modelOf(m.spec)))))));
   const cbody = h("tbody");
   for (const c of r.claims) {
     const cell = h("td", { class: "claim" }, c.text);
@@ -467,14 +586,23 @@ function renderResults(r, into, reportMd, opts) {
     for (const m of cols) {
       const calls = (m.trials || {})[c.id] || [];
       const right = calls.filter((k) => k.verdict === c.label).length;
-      const td = h("td", {});
-      td.append(calls.length ? h("span", { class: "pill " + (right === calls.length ? "good" : right === 0 ? "bad" : "muted") }, right + "/" + calls.length) : h("span", { class: "note" }, "-"));
-      row.append(td);
+      row.append(h("td", {}, calls.length ? h("span", { class: "heat " + (right === calls.length ? "good" : right === 0 ? "bad" : "mixed"), title: right + " of " + calls.length + " runs correct" }, right + "/" + calls.length) : h("span", { class: "note" }, "-")));
     }
     cbody.append(row);
   }
   ctable.append(cbody);
-  into.append(h("details", { class: "card" }, h("summary", {}, "Every claim, and how each model did (correct runs)"), h("div", { class: "scroll" }, ctable)));
+  into.append(h("div", { class: "card s12" }, h("h2", {}, "Claim by claim"), h("p", { class: "chart-sub" }, "Green: right in every run. Amber: right in some runs. Red: wrong in every run."), h("div", { class: "scroll" }, ctable)));
+
+  for (const m of sorted) {
+    const x = m.metrics;
+    const kinds = Object.entries(x.contradicted_by_kind || {}).map(([k, v]) => h("li", {}, "Caught by " + k + " change: " + v.correct + " of " + v.total));
+    into.append(h("details", { class: "card s6" }, h("summary", {}, h("span", { class: "mname" }, m.spec)),
+      h("ul", { class: "tight" },
+        h("li", {}, "True claims answered correctly: " + pct(x.supported_recall)),
+        h("li", {}, "False claims answered correctly: " + pct(x.contradicted_recall)),
+        h("li", {}, "Said \"not stated\": " + pct(x.not_stated_rate) + " | unparseable: " + pct(x.unparseable_rate)),
+        ...kinds)));
+  }
 }
 function save(name, text, type) {
   const a = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
