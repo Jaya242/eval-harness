@@ -50,9 +50,8 @@
   th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
   .scroll { overflow-x: auto; }
   .bar { position: relative; height: 22px; background: var(--bar); border-radius: 4px; min-width: 120px; }
-  .bar > span.fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 4px; opacity: .85; }
-  .bar > span.ci { position: absolute; top: 5px; height: 12px; border: 2px solid var(--ink); border-top: 0; border-bottom: 0; opacity: .5; }
-  .bar > span.txt { position: absolute; left: 8px; top: 1px; font-weight: 600; font-size: 13px; color: var(--accent-ink); mix-blend-mode: normal; text-shadow: 0 0 3px rgba(0,0,0,.35); }
+  .bar > span.fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 4px; opacity: .45; }
+    .bar > span.txt { position: absolute; left: 8px; top: 1px; font-weight: 700; font-size: 13px; color: var(--ink); }
   .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
   .pill.good { background: var(--good-bg); color: var(--good); }
   .pill.bad { background: var(--bad-bg); color: var(--bad); }
@@ -63,6 +62,16 @@
   summary { cursor: pointer; font-weight: 600; }
   ul.tight { margin: 6px 0 0; padding-left: 20px; }
   .hidden { display: none; }
+  .range { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .callout { border-left: 4px solid var(--warn); background: var(--bar); border-radius: 6px; padding: 10px 12px; margin: 12px 0; font-size: 14px; }
+  #demo-list button { width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--ink); }
+  .card { min-width: 0; }
+  th { overflow-wrap: normal; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .hint strong { color: var(--ink); }
+  button.ghost[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 560px) { main { padding: 16px 12px 48px; } .card { padding: 14px; } .claim { min-width: 220px; } }
 </style>
 </head>
 <body>
@@ -82,6 +91,7 @@
       <input type="file" id="file" accept=".pdf,.txt,.md">
       <label for="paste">or paste the text</label>
       <textarea id="paste" placeholder="Paste the paper text here if you have no file"></textarea>
+      <div class="hint" id="paper-hint"></div>
     </div>
 
     <div class="card">
@@ -205,19 +215,37 @@ function refresh() {
 
 /* ---------- results ---------- */
 function ciBar(value, ci) {
-  const bar = h("div", { class: "bar" });
   if (value === null || value === undefined) return h("span", { class: "note" }, "n/a");
-  bar.append(h("span", { class: "fill", style: "width:" + 100 * value + "%" }));
-  if (ci) bar.append(h("span", { class: "ci", style: "left:" + 100 * ci[0] + "%;width:" + Math.max(0.5, 100 * (ci[1] - ci[0])) + "%" }));
-  bar.append(h("span", { class: "txt" }, pct(value)));
-  bar.title = ci ? "95% interval " + pct(ci[0]) + " to " + pct(ci[1]) : "";
-  return bar;
+  const bar = h("div", { class: "bar" }, h("span", { class: "fill", style: "width:" + 100 * value + "%" }), h("span", { class: "txt" }, pct(value)));
+  const wrap = h("div", {}, bar);
+  if (ci) wrap.append(h("div", { class: "range" }, "95% range " + pct(ci[0]) + " to " + pct(ci[1])));
+  return wrap;
 }
 function sortModels(models) {
   return [...models].sort((a, b) => ((b.metrics.majority_accuracy ?? -1) - (a.metrics.majority_accuracy ?? -1)) ||
     ((a.metrics.flip_rate ?? 1) - (b.metrics.flip_rate ?? 1)));
 }
-function renderResults(r, into, reportMd) {
+function verdictNotes(r, opts) {
+  const notes = [];
+  const pairs = Math.floor(r.claims.length / 2);
+  if (opts.pairs && pairs < opts.pairs) {
+    notes.push("You asked for " + opts.pairs + " claim pairs, but this paper only gave " + pairs + ". A short paper or one without plain sentences containing numbers, negatable verbs or comparison words gives few claims, so read small differences as noise.");
+  }
+  const done = sortModels(r.models).filter((m) => m.metrics.majority_accuracy !== null && m.metrics.majority_accuracy_ci95);
+  if (done.length > 1) {
+    const top = done[0].metrics;
+    const tied = done.slice(1).filter((m) => m.metrics.majority_accuracy_ci95[1] >= top.majority_accuracy_ci95[0]);
+    if (tied.length === done.length - 1) {
+      const same = done.every((m) => m.metrics.majority_accuracy === top.majority_accuracy && m.metrics.flip_rate === top.flip_rate);
+      notes.push((same ? "These models scored the same. " : "The accuracy ranges overlap, so this run cannot say which model is better. ") +
+        "To tell them apart, use a longer paper (more claims), more runs, or the claim rewriter for harder claims.");
+    } else {
+      notes.push(done[0].spec + " is clearly ahead of " + done.filter((m) => !tied.includes(m) && m !== done[0]).map((m) => m.spec).join(", ") + ": its range does not overlap theirs. This is still one paper and one claim set.");
+    }
+  }
+  return notes;
+}
+function renderResults(r, into, reportMd, opts) {
   into.replaceChildren();
   const card = h("div", { class: "card" });
   const style = r.claim_style && r.claim_style.writer
@@ -246,6 +274,8 @@ function renderResults(r, into, reportMd) {
     dj.onclick = () => save("verify_results.json", JSON.stringify(r, null, 2), "application/json");
     card.append(h("div", { style: "margin-top:10px" }, dl, dj));
   }
+  const notes = verdictNotes(r, opts || {});
+  for (const n of notes) card.append(h("div", { class: "callout" }, n));
   into.append(card);
 
   for (const m of sortModels(r.models)) {
@@ -292,6 +322,14 @@ function fileToBase64(file) {
     reader.readAsDataURL(file);
   });
 }
+function paperHint() {
+  const file = $("file").files[0], text = $("paste").value.trim();
+  const hint = $("paper-hint");
+  hint.replaceChildren();
+  if (file) hint.append("Will use the file ", h("strong", {}, file.name), text ? ". The pasted text is ignored; clear the file to use it." : ".");
+  else if (text) hint.append("Will use the pasted text (", h("strong", {}, text.length + " characters"), ").");
+  else hint.append("No paper yet.");
+}
 function showError(msg) { $("err").textContent = msg; $("err").classList.toggle("hidden", !msg); }
 async function go() {
   showError("");
@@ -315,18 +353,22 @@ async function go() {
   try {
     const { id } = await api("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     for (const inp of $("keys").querySelectorAll("input")) inp.value = "";  // the server has them now
-    await poll(id);
+    await poll(id, body.pairs);
   } catch (e) {
     showError(e.message);
   } finally {
     $("go").disabled = false; $("progress").classList.add("hidden");
   }
 }
-async function poll(id) {
+async function poll(id, pairs) {
   for (;;) {
     const j = await api("/api/jobs/" + encodeURIComponent(id));
     if (j.phase === "failed") throw new Error(j.error || "The run failed.");
-    if (j.phase === "done") return renderResults(j.results, $("run-results"), j.report_markdown);
+    if (j.phase === "done") {
+      renderResults(j.results, $("run-results"), j.report_markdown, { pairs });
+      $("run-results").scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     const label = { queued: "Queued", reading: "Reading the paper", rewording: "Rewording claims with " + j.model, testing: "Testing " + j.model + " (" + j.model_index + " of " + j.model_count + ")" }[j.phase] || j.phase;
     $("prog-text").textContent = label + (j.total ? ": claim " + j.done + " of " + j.total : "");
     $("prog-bar").style.width = (j.total ? Math.round(100 * j.done / j.total) : 5) + "%";
@@ -350,15 +392,17 @@ async function openDemo(id) {
   $("pairs").max = config.limits.pairs; $("runs").max = config.limits.runs;
   for (const d of config.demos) {
     const b = h("button", { class: "ghost", type: "button", style: "display:block;margin-bottom:8px" }, d.title + " | " + d.models);
-    b.onclick = () => openDemo(d.id);
+    b.setAttribute("aria-pressed", "false");
+    b.onclick = () => { for (const o of $("demo-list").children) o.setAttribute("aria-pressed", String(o === b)); openDemo(d.id); };
     $("demo-list").append(b);
   }
   for (const [p, m] of DEFAULTS) if (config.providers.includes(p)) addModel(p, m);
   $("add-model").onclick = () => addModel();
   for (const id of ["pairs", "runs", "writer"]) $(id).oninput = refresh;
   $("go").onclick = go;
+  $("file").onchange = paperHint; $("paste").oninput = paperHint; paperHint();
   $("tab-run").onclick = () => showTab("run"); $("tab-demo").onclick = () => showTab("demo");
-  if (config.demos.length) openDemo(config.demos[0].id);
+  if (config.demos.length) { $("demo-list").firstChild.click(); }
   if (location.hash === "#demo") showTab("demo");
   refresh();
 })();
