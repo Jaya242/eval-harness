@@ -15,6 +15,8 @@
     --accent: #0d6b5f; --accent-ink: #ffffff; --accent-soft: #d9ebe5; --dot: #d6cfbd; --glow: rgba(13,107,95,.10);
     --good: #1d7a48; --good-bg: #dcefe3; --bad: #b3362b; --bad-bg: #f7e0dc; --warn: #a36a00; --warn-bg: #f6ebcf;
     --track: #e4dfd0; --shadow: 0 1px 2px rgba(29,38,32,.06), 0 6px 20px rgba(29,38,32,.05);
+    --s1: #0d6b5f; --s2: #c98512; --s3: #6a5bd6;
+    --p-anthropic: #c2572f; --p-openai: #0e8a6c; --p-gemini: #3b6fe0; --p-other: #66705f;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
@@ -23,6 +25,8 @@
       --accent: #4fd1b5; --accent-ink: #06211b; --accent-soft: #163a33; --dot: #1b2722; --glow: rgba(79,209,181,.10);
       --good: #5fd394; --good-bg: #153524; --bad: #f08a7e; --bad-bg: #3a1c18; --warn: #e5b84b; --warn-bg: #3a2f12;
       --track: #22302b; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.25); color-scheme: dark;
+      --s1: #4fd1b5; --s2: #e5b84b; --s3: #a79bff;
+      --p-anthropic: #e0784f; --p-openai: #2fbf9a; --p-gemini: #6d97f5; --p-other: #8fa097;
     }
   }
   :root[data-theme="dark"] {
@@ -30,6 +34,8 @@
     --accent: #4fd1b5; --accent-ink: #06211b; --accent-soft: #163a33; --dot: #1b2722; --glow: rgba(79,209,181,.10);
     --good: #5fd394; --good-bg: #153524; --bad: #f08a7e; --bad-bg: #3a1c18; --warn: #e5b84b; --warn-bg: #3a2f12;
     --track: #22302b; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.25); color-scheme: dark;
+    --s1: #4fd1b5; --s2: #e5b84b; --s3: #a79bff;
+    --p-anthropic: #e0784f; --p-openai: #2fbf9a; --p-gemini: #6d97f5; --p-other: #8fa097;
   }
   * { box-sizing: border-box; }
   html { background: var(--bg); }
@@ -133,6 +139,22 @@
   ul.tight { margin: 8px 0 0; padding-left: 20px; }
   ul.tight li { margin: 3px 0; }
   #demo-list button { display: block; width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; margin-bottom: 8px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); min-width: 0; }
+  .kpi .lab { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .kpi .val { font-family: var(--font-display); font-size: 28px; font-weight: 700; line-height: 1.15; margin: 4px 0 2px; }
+  .kpi .sub { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .chip { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 9px; color: #fff; font: 700 14px var(--font-body); }
+  .mcell { display: flex; align-items: center; gap: 10px; }
+  .mcell .mname small { margin-top: 1px; }
+  .dim { margin: 0 0 16px; }
+  .dim h3 { margin: 0 0 2px; font: 700 14px var(--font-body); }
+  .dim p { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+  .line { display: grid; grid-template-columns: minmax(90px, 170px) 1fr 48px; align-items: center; gap: 10px; margin: 5px 0; }
+  .line .lname { font: 600 12px var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line .track { height: 10px; background: var(--track); border-radius: 5px; overflow: hidden; }
+  .line .track > span { display: block; height: 100%; border-radius: 5px; }
+  .line .v { font: 600 12.5px var(--font-mono); text-align: right; }
   .hidden { display: none; }
   footer { margin-top: 36px; text-align: center; color: var(--muted); font-size: 12.5px; }
   @media (max-width: 560px) {
@@ -310,6 +332,62 @@ function sortModels(models) {
   return [...models].sort((a, b) => ((b.metrics.majority_accuracy ?? -1) - (a.metrics.majority_accuracy ?? -1)) ||
     ((a.metrics.flip_rate ?? 1) - (b.metrics.flip_rate ?? 1)));
 }
+const PROVIDER_VAR = { anthropic: "--p-anthropic", openai: "--p-openai", gemini: "--p-gemini" };
+function providerOf(spec) { return spec.split(":")[0]; }
+function modelOf(spec) { return spec.includes(":") ? spec.slice(spec.indexOf(":") + 1) : spec; }
+function chip(spec) {
+  const p = providerOf(spec);
+  return h("span", { class: "chip", style: "background:var(" + (PROVIDER_VAR[p] || "--p-other") + ")", "aria-hidden": "true" }, (modelOf(spec)[0] || "?").toUpperCase());
+}
+function modelCell(m) {
+  return h("div", { class: "mcell" }, chip(m.spec),
+    h("div", {}, h("span", { class: "mname" }, modelOf(m.spec)),
+      h("small", { class: "note", style: "display:block" }, providerOf(m.spec) + (m.status !== "completed" ? " | " + m.status + (m.error ? ": " + m.error.type : "") : ""))));
+}
+function kpi(label, value, sub) {
+  return h("div", { class: "kpi" }, h("div", { class: "lab" }, label), h("div", { class: "val" }, value), h("div", { class: "sub" }, sub));
+}
+function kpiCards(r) {
+  const ok = r.models.filter((m) => m.metrics.majority_accuracy !== null);
+  const pick = (key, lowIsBest) => {
+    const vals = ok.filter((m) => m.metrics[key] !== null && m.metrics[key] !== undefined);
+    if (!vals.length) return null;
+    const best = Math.min(...vals.map((m) => (lowIsBest ? 1 : -1) * m.metrics[key]));
+    const winners = vals.filter((m) => (lowIsBest ? 1 : -1) * m.metrics[key] === best);
+    return { value: winners[0].metrics[key], names: winners.map((m) => modelOf(m.spec)), tie: winners.length > 1 && winners.length === vals.length };
+  };
+  const top = pick("majority_accuracy", false), calm = pick("flip_rate", true), safe = pick("false_support_rate", true);
+  const who = (w) => (w.tie ? "All models tied" : w.names.join(", "));
+  const cards = [];
+  if (top) cards.push(kpi("Highest accuracy", pct(top.value), who(top)));
+  if (calm) cards.push(kpi("Steadiest", pct(calm.value), "flip rate | " + who(calm)));
+  if (safe) cards.push(kpi("Least fooled", pct(safe.value), "false support | " + who(safe)));
+  cards.push(kpi("Claims tested", String(r.claims.length), Math.floor(r.claims.length / 2) + " true/false pairs x " + r.k_runs + " runs"));
+  return h("div", { class: "kpis" }, ...cards);
+}
+const SERIES = ["--s1", "--s2", "--s3"];
+function profileCard(r) {
+  const models = sortModels(r.models).filter((m) => m.metrics.majority_accuracy !== null);
+  if (!models.length) return null;
+  const dims = [
+    ["Accuracy", "Most common answer matches the label", (x) => x.majority_accuracy],
+    ["Consistency", "100% minus the flip rate: same answer every run", (x) => (x.flip_rate === null ? null : 1 - x.flip_rate)],
+    ["Not fooled", "100% minus false support: false claims rejected", (x) => (x.false_support_rate === null ? null : 1 - x.false_support_rate)],
+    ["Evidence quality", "Quoted passages that really appear in the paper", (x) => x.evidence_valid_rate],
+  ];
+  const card = h("div", { class: "card" }, h("h2", {}, "Profile by dimension"));
+  for (const [name, desc, f] of dims) {
+    const block = h("div", { class: "dim" }, h("h3", {}, name), h("p", {}, desc));
+    models.forEach((m, i) => {
+      const v = f(m.metrics);
+      block.append(h("div", { class: "line" }, h("span", { class: "lname", title: m.spec }, modelOf(m.spec)),
+        h("div", { class: "track" }, h("span", { style: "width:" + (v === null ? 0 : 100 * v) + "%;background:var(" + SERIES[i % 3] + ")" })),
+        h("span", { class: "v" }, pct(v))));
+    });
+    card.append(block);
+  }
+  return card;
+}
 function verdictNotes(r, opts) {
   const notes = [];
   const pairs = Math.floor(r.claims.length / 2);
@@ -346,7 +424,7 @@ function renderResults(r, into, reportMd, opts) {
     const rank = 1 + sorted.filter((o) => (o.metrics.majority_accuracy ?? -1) > (x.majority_accuracy ?? -1)).length;
     body.append(h("tr", {},
       h("td", {}, h("span", { class: "rank" + (rank === 1 ? " first" : "") }, rank)),
-      h("td", {}, h("span", { class: "mname" }, m.spec), m.status !== "completed" ? h("small", { class: "note" }, m.status + (m.error ? ": " + m.error.type : "")) : null),
+      h("td", {}, modelCell(m)),
       h("td", { style: "min-width:170px" }, ciBar(x.majority_accuracy, x.majority_accuracy_ci95)),
       h("td", { class: "num" }, pct(x.correct_every_run)), h("td", { class: "num" }, pct(x.flip_rate)), h("td", { class: "num" }, pct(x.false_support_rate)), h("td", { class: "num" }, pct(x.evidence_valid_rate))));
   }
@@ -364,7 +442,9 @@ function renderResults(r, into, reportMd, opts) {
   }
   const notes = verdictNotes(r, opts || {});
   for (const n of notes) card.append(h("div", { class: "callout" }, n));
-  into.append(card);
+  into.append(kpiCards(r), card);
+  const profile = profileCard(r);
+  if (profile) into.append(profile);
 
   for (const m of sortModels(r.models)) {
     const x = m.metrics;
