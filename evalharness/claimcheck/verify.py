@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
 from evalharness.claimcheck.claims import Claim
-from evalharness.claimcheck.providers import Provider
+from evalharness.claimcheck.providers import CallError, Provider
 
 VERDICTS = ("supported", "contradicted", "not_stated")
 
@@ -25,7 +25,10 @@ SYSTEM_PROMPT = (
 def error_label(exc: BaseException) -> str:
     """The exception type plus its HTTP status when it has one (a number, so safe to show).
 
-    The message is never included: it can hold model output or credentials."""
+    The message is never included (it can hold model output or credentials), except for our own
+    CallError, whose text is a fixed string."""
+    if isinstance(exc, CallError):
+        return f"CallError: {exc}"
     for attr in ("status_code", "code", "status"):
         value = getattr(exc, attr, None)
         if isinstance(value, int) and not isinstance(value, bool) and 100 <= value <= 599:

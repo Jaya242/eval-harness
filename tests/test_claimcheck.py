@@ -550,3 +550,48 @@ def test_error_label_shows_the_status_but_never_the_message():
         code = "boom"
 
     assert error_label(Odd()) == "Odd"
+
+
+@pytest.mark.parametrize("model, in_message", [("gemma-4-31b-it", True), ("gemini-3.5-flash-lite", False)])
+def test_gemma_gets_the_instruction_in_the_message_not_as_a_system_instruction(monkeypatch, model, in_message):
+    pytest.importorskip("google.genai")
+    from types import SimpleNamespace as S
+    monkeypatch.setenv("GEMINI_API_KEY", "not-a-real-key")
+    provider = providers.make_provider(f"gemini:{model}", min_gap=0)
+    seen = {}
+
+    def fake(**kwargs):
+        seen.update(kwargs)
+        return S(candidates=[S(finish_reason=S(name="STOP"))], text="ok")
+
+    provider._client = S(models=S(generate_content=fake))
+    assert provider.complete("SYSTEM TEXT", "USER TEXT") == "ok"
+    assert ("SYSTEM TEXT" in seen["contents"]) is in_message
+    assert (seen["config"].system_instruction is None) is in_message
+
+
+def test_our_own_call_errors_show_their_fixed_message():
+    from evalharness.claimcheck.verify import error_label
+
+    assert error_label(providers.CallError("The reply was cut off at max_output_tokens.")) == (
+        "CallError: The reply was cut off at max_output_tokens."
+    )
+
+
+def test_gemma_gets_more_time_and_more_output_room(monkeypatch):
+    pytest.importorskip("google.genai")
+    from types import SimpleNamespace as S
+    monkeypatch.setenv("GEMINI_API_KEY", "not-a-real-key")
+    slow = providers.make_provider("gemini:gemma-4-31b-it", min_gap=0)
+    fast = providers.make_provider("gemini:gemini-3.5-flash-lite", min_gap=0)
+    assert slow._client._api_client._http_options.timeout == int(providers.SLOW_MODEL_TIMEOUT_SECONDS * 1000)
+    assert fast._client._api_client._http_options.timeout == int(providers.TIMEOUT_SECONDS * 1000)
+    seen = {}
+
+    def fake(**kwargs):
+        seen.update(kwargs)
+        return S(candidates=[S(finish_reason=S(name="STOP"))], text="ok")
+
+    slow._client = S(models=S(generate_content=fake))
+    slow.complete("s", "u")
+    assert seen["config"].max_output_tokens == providers.GEMMA_MAX_TOKENS
