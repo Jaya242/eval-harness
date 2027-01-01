@@ -117,6 +117,8 @@
   button.ghost[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .note { color: var(--muted); font-size: 15px; }
+  .remember { display: flex; align-items: center; gap: 10px; font-weight: 700; margin-top: 16px; cursor: pointer; }
+  .remember input { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
   .hint { font-size: 15px; color: var(--muted); margin-top: 10px; }
   .hint strong { color: var(--ink); }
   .plan { background: var(--accent-soft); border-radius: 12px; padding: 14px 16px; margin: 20px 0; font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -256,6 +258,8 @@ try { const t = new URLSearchParams(location.search).get("theme") ? null : local
 
       <h2 style="margin-top:22px">API keys</h2>
       <div id="keys"></div>
+      <label class="remember"><input type="checkbox" id="remember"> Remember my keys on this device</label>
+      <p class="note" id="remember-note">Off by default. When on, your keys are saved in this browser only (local storage) and filled in next time. Anyone who can use this browser profile can read them, so do not turn it on for a shared computer. Untick it to erase them.</p>
       <p class="note" id="key-note"></p>
     </div>
 
@@ -356,6 +360,15 @@ function usedProviders() {
   if (w.includes(":")) set.add(w.split(":")[0]);
   return [...set].filter((p) => config.providers.includes(p));
 }
+const KEYS_STORE = "evalguard-keys";
+function savedKeys() { try { return JSON.parse(localStorage.getItem(KEYS_STORE) || "{}") || {}; } catch (e) { return {}; } }
+function storeKeys(keys) { try { localStorage.setItem(KEYS_STORE, JSON.stringify(keys)); } catch (e) { /* storage blocked: the key is just not remembered */ } }
+function forgetKeys() { try { localStorage.removeItem(KEYS_STORE); } catch (e) { /* storage blocked */ } }
+function typedKeys() {
+  const keys = {};
+  for (const inp of $("keys").querySelectorAll("input")) if (inp.value.trim()) keys[inp.dataset.provider] = inp.value.trim();
+  return keys;
+}
 function renderKeys() {
   const wrap = $("keys");
   const existing = {};
@@ -363,7 +376,7 @@ function renderKeys() {
   wrap.replaceChildren();
   for (const p of usedProviders()) {
     const inp = h("input", { type: "password", autocomplete: "off", "data-provider": p, placeholder: config.hosted ? p + " API key" : p + " API key (blank: use the server's environment)" });
-    inp.value = existing[p] || "";
+    inp.value = existing[p] || ($("remember").checked ? (savedKeys()[p] || "") : "");
     wrap.append(h("label", {}, p + " key"), inp);
   }
 }
@@ -379,8 +392,8 @@ function refresh() {
   $("plan").textContent = planText().text;
   $("model-limit").textContent = "Up to " + config.limits.models + " models and " + config.limits.calls + " calls per run.";
   $("key-note").textContent = config.hosted
-    ? "Your key is sent with this one request, held in memory while it runs, and never saved or logged."
-    : "Keys you paste here are held in memory for the run and never saved. Leave one blank to use the provider's environment variable on the machine running this page.";
+    ? "Your key is sent with this one request, held in the server's memory while it runs, and never saved or logged there."
+    : "The server holds a key in memory for the run only and never saves it. Leave one blank to use the provider's environment variable on the machine running this page.";
 }
 
 /* ---------- results ---------- */
@@ -691,8 +704,8 @@ function paperHint() {
 function showError(msg) { $("err").textContent = msg; $("err").classList.toggle("hidden", !msg); }
 async function go() {
   showError("");
-  const keys = {};
-  for (const inp of $("keys").querySelectorAll("input")) if (inp.value.trim()) keys[inp.dataset.provider] = inp.value.trim();
+  const keys = typedKeys();
+  if ($("remember").checked && Object.keys(keys).length) storeKeys({ ...savedKeys(), ...keys });
   const models = modelRows();
   if (!models.length || models.some((m) => !m.model)) return showError("Fill in a model id for every model row.");
   const file = $("file").files[0];
@@ -710,7 +723,7 @@ async function go() {
   $("progress").classList.remove("hidden"); $("prog-text").textContent = "Starting..."; $("prog-bar").style.width = "0";
   try {
     const { id } = await api("/api/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    for (const inp of $("keys").querySelectorAll("input")) inp.value = "";  // the server has them now
+    if (!$("remember").checked) for (const inp of $("keys").querySelectorAll("input")) inp.value = "";  // the server has them now
     await poll(id, body.pairs);
   } catch (e) {
     showError(e.message);
@@ -769,6 +782,11 @@ function setTheme(choice, persist) {
   for (const [p, m] of DEFAULTS) if (config.providers.includes(p)) addModel(p, m);
   $("add-model").onclick = () => addModel();
   for (const id of ["pairs", "runs", "writer"]) $(id).oninput = refresh;
+  $("remember").checked = Object.keys(savedKeys()).length > 0;
+  $("remember").onchange = () => {
+    if ($("remember").checked) { const k = typedKeys(); if (Object.keys(k).length) storeKeys({ ...savedKeys(), ...k }); renderKeys(); }
+    else forgetKeys();
+  };
   $("go").onclick = go;
   $("file").onchange = paperHint; $("paste").oninput = paperHint; paperHint();
   $("tab-run").onclick = () => showTab("run"); $("tab-demo").onclick = () => showTab("demo");
